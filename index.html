@@ -1,0 +1,2351 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>חדר בריחה תלת מימדי - רשתות תקשורת</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { width:100%; height:100%; overflow:hidden; background:#02050a; font-family:'Segoe UI', Arial, sans-serif; }
+  canvas { display:block; }
+
+  @keyframes wandTwinkle {
+    0%, 100% { filter:drop-shadow(0 0 6px rgba(60,220,255,.85)) brightness(1); }
+    50% { filter:drop-shadow(0 0 16px rgba(190,245,255,1)) brightness(1.35); }
+  }
+  @keyframes wandTwinkleActive {
+    0%, 100% { filter:drop-shadow(0 0 14px rgba(255,215,106,.95)) brightness(1); }
+    50% { filter:drop-shadow(0 0 26px rgba(255,235,170,1)) brightness(1.4); }
+  }
+  #crosshair {
+    position:fixed; top:50%; left:50%; transform:translate(-50%,-50%) rotate(-20deg);
+    width:auto; height:auto; pointer-events:none; z-index:20;
+    font-size:34px; line-height:1;
+    animation:wandTwinkle 1.4s ease-in-out infinite;
+    transition:font-size .12s, transform .12s; user-select:none;
+  }
+  #crosshair.active {
+    font-size:44px; transform:translate(-50%,-50%) rotate(-20deg) scale(1.15);
+    animation:wandTwinkleActive 0.9s ease-in-out infinite;
+  }
+  #prompt {
+    position:fixed; bottom:16%; left:50%; transform:translate(-50%,0);
+    background:rgba(6,14,22,.94); color:#fff6dc; padding:12px 22px;
+    border:2px solid #ffd76a; border-radius:8px; font-size:17px; font-weight:600;
+    pointer-events:none; z-index:20; opacity:0; transition:opacity .15s, transform .15s; text-align:center; white-space:nowrap;
+    box-shadow:0 0 26px rgba(255,215,106,.45);
+    display:flex; align-items:center; gap:10px;
+  }
+  #prompt .ekey {
+    display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px;
+    border-radius:6px; background:#ffd76a; color:#1a1204; font-weight:800; font-size:15px;
+    box-shadow:0 0 10px rgba(255,215,106,.7);
+  }
+  #hud {
+    position:fixed; top:18px; left:18px; z-index:20; color:#c9f6ff; font-size:13px;
+    text-shadow:0 1px 4px rgba(0,0,0,.9); display:flex; flex-direction:column; gap:6px; pointer-events:none;
+  }
+  #hud .title { font-size:16px; color:#3ee0ff; font-weight:600; }
+  #roomProgress { display:flex; gap:6px; margin-top:2px; }
+  .rp-dot { width:16px; height:16px; border-radius:50%; border:1.5px solid #1c4a56; background:#061319; font-size:10px; display:flex; align-items:center; justify-content:center; color:#5a8a99; }
+  .rp-dot.active { border-color:#3ee0ff; color:#061319; background:#3ee0ff; box-shadow:0 0 8px rgba(62,224,255,.6); }
+  .rp-dot.done { border-color:#3ee0ff; color:#3ee0ff; background:#0f2a33; }
+
+  #controlsLegend {
+    position:fixed; bottom:18px; left:18px; z-index:20; display:flex; gap:14px; align-items:center;
+    background:rgba(6,14,22,.72); border:1px solid #1c4a56; border-radius:8px; padding:8px 14px;
+    color:#8fd9ec; font-size:12px; pointer-events:none;
+  }
+  .keycap { display:inline-flex; align-items:center; justify-content:center; min-width:20px; height:20px; padding:0 4px;
+    border:1px solid #2fb8d9; border-radius:4px; background:#0a1f28; color:#c9f6ff; font-size:11px; margin-inline-end:4px; }
+
+  #blocker {
+    position:fixed; inset:0; z-index:50; background:
+      radial-gradient(circle at 30% 20%, rgba(62,224,255,.10), transparent 40%),
+      radial-gradient(circle at 75% 75%, rgba(217,38,255,.08), transparent 45%),
+      #030710;
+    display:none; align-items:center; justify-content:center; flex-direction:column; text-align:center;
+    color:#c9f6ff; cursor:pointer; padding:20px;
+  }
+  #blocker.show { display:flex; }
+  #blocker h1 { font-size:30px; color:#3ee0ff; letter-spacing:1px; margin-bottom:6px; font-weight:600; text-shadow:0 0 20px rgba(62,224,255,.4); }
+  #blocker .greet { font-size:17px; color:#f0c9ff; margin-bottom:14px; }
+  #blocker p { font-size:14.5px; color:#8fb9c9; max-width:520px; line-height:1.7; margin-bottom:6px; }
+  #blocker .startBtn { margin-top:20px; padding:12px 30px; border:1px solid #3ee0ff; border-radius:3px; color:#3ee0ff; font-size:15px; letter-spacing:1px; background:rgba(62,224,255,.08); }
+  #blocker .controlsRow { margin-top:22px; display:flex; gap:18px; font-size:13px; color:#8fb9c9; flex-wrap:wrap; justify-content:center; }
+  #blocker .hint { margin-top:20px; font-size:12px; color:#5a8a99; }
+
+  /* ---- role briefing intro slide ---- */
+  #briefing {
+    position:fixed; inset:0; z-index:55; background:
+      radial-gradient(circle at 25% 15%, rgba(62,224,255,.14), transparent 42%),
+      radial-gradient(circle at 80% 80%, rgba(255,176,32,.10), transparent 45%),
+      #030710;
+    display:flex; align-items:center; justify-content:center; padding:24px;
+  }
+  #briefing .card {
+    max-width:640px; width:100%; background:rgba(6,14,22,.9); border:1px solid #1c4a56; border-radius:12px;
+    padding:30px 34px; box-shadow:0 0 50px rgba(62,224,255,.12); text-align:center; color:#c9f6ff;
+  }
+  #briefing .badge {
+    display:inline-block; padding:5px 14px; border:1px solid #ffd76a; border-radius:20px; color:#ffd76a;
+    font-size:12px; letter-spacing:.5px; margin-bottom:14px; background:rgba(255,215,106,.08);
+  }
+  #briefing h1 { font-size:26px; color:#3ee0ff; margin-bottom:6px; font-weight:700; text-shadow:0 0 18px rgba(62,224,255,.4); }
+  #briefing .role { font-size:15px; color:#f0c9ff; margin-bottom:16px; }
+  #briefing p { font-size:14px; color:#addbe8; line-height:1.75; margin-bottom:12px; text-align:right; }
+  #briefing .osiRow { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin:18px 0 6px; }
+  #briefing .osiChip {
+    font-size:11.5px; color:#8fd9ec; border:1px solid #1c4a56; border-radius:6px; padding:6px 9px;
+    background:#0a1d27; display:flex; flex-direction:column; gap:2px; min-width:64px;
+  }
+  #briefing .osiChip b { color:#3ee0ff; font-size:13px; }
+  #briefing .osiChip.active { border-color:#3ee0ff; box-shadow:0 0 10px rgba(62,224,255,.4); }
+  #briefing .startBtn {
+    margin-top:22px; padding:13px 34px; border:1px solid #ffd76a; border-radius:4px; color:#ffd76a;
+    font-size:15px; letter-spacing:.5px; background:rgba(255,215,106,.1); cursor:pointer; font-weight:600;
+  }
+  #briefing .startBtn:hover { background:rgba(255,215,106,.2); }
+
+  #modal { position:fixed; inset:0; z-index:60; background:rgba(2,5,10,.8); display:none; align-items:center; justify-content:center; }
+  #modal.show { display:flex; }
+  .panel { background:#081620; border:1px solid #1c4a56; border-radius:8px; padding:24px 26px; width:480px; max-width:92vw; color:#c9f6ff; max-height:82vh; overflow-y:auto; box-shadow:0 0 40px rgba(62,224,255,.08); }
+  .panel h2 { color:#3ee0ff; font-size:17px; margin-bottom:4px; font-weight:600; }
+  .panel .subt { color:#6f9fac; font-size:12.5px; margin-bottom:12px; }
+  .panel p { font-size:13.5px; color:#addbe8; line-height:1.7; margin-bottom:10px; }
+  .terminal { background:#020c12; border:1px solid #16394a; border-radius:6px; padding:12px 14px; font-family:'Consolas','Courier New',monospace; font-size:12.5px; color:#5eeaba; line-height:1.6; margin-bottom:14px; white-space:pre-wrap; direction:ltr; text-align:left; }
+  .terminal .hl { color:#ffd76a; font-weight:700; }
+  .terminal .cm { color:#3a6e7e; }
+  .qtitle { font-size:13.5px; color:#e8f7ff; margin-bottom:8px; font-weight:600; }
+  .opts { display:flex; flex-direction:column; gap:7px; margin-bottom:6px; }
+  .opt { text-align:right; padding:9px 12px; border:1px solid #1c4a56; border-radius:6px; background:#0a1d27; color:#c9f6ff; cursor:pointer; font-size:13px; }
+  .opt:hover { border-color:#3ee0ff; background:#0f2733; }
+  .opt.correct { border-color:#3ee0ff; background:#0f3540; color:#9fe8ff; }
+  .opt.wrong { border-color:#c2506a; background:#2e1420; color:#e0a3b3; }
+  .opt.disabled { pointer-events:none; opacity:.6; }
+  .fb { margin-top:8px; font-size:13px; min-height:18px; }
+  .fb.ok { color:#5eeaba; }
+  .fb.bad { color:#e08a8a; }
+  .hintBtn { background:none; border:none; color:#5a8a99; text-decoration:underline; cursor:pointer; font-size:12px; margin:2px 0 8px; }
+  .hint { font-size:12px; color:#8fb9c9; margin-bottom:8px; background:#0a1d27; padding:9px 11px; border-radius:6px; border:1px dashed #1c4a56; display:none; }
+  .hint.show { display:block; }
+  .closeBtn { margin-top:14px; padding:9px 22px; border:1px solid #1c4a56; border-radius:3px; background:rgba(28,74,86,.2); color:#c9f6ff; font-size:12.5px; cursor:pointer; }
+  .closeBtn:hover { background:rgba(28,74,86,.4); }
+
+  #victory { position:fixed; inset:0; z-index:70; background:rgba(2,5,10,.95); display:none; align-items:center; justify-content:center; flex-direction:column; text-align:center; color:#c9f6ff; overflow:hidden; }
+  #victory.show { display:flex; }
+  #victory .trophy { font-size:58px; margin-bottom:8px; }
+  #victory h1 { color:#3ee0ff; font-size:32px; margin-bottom:10px; letter-spacing:1px; text-shadow:0 0 20px rgba(62,224,255,.4); }
+  #victory p { color:#8fb9c9; font-size:14.5px; margin-bottom:4px; }
+  .certificate { margin:22px auto 6px; max-width:480px; border:2px solid #3ee0ff; border-radius:10px; padding:22px 22px; background:linear-gradient(180deg,#0a1e28,#081620); box-shadow:0 0 30px rgba(62,224,255,.15); display:none; }
+  .certificate .name { color:#3ee0ff; font-size:20px; font-weight:700; margin:8px 0; }
+  .certificate .desc { color:#8fb9c9; font-size:12.5px; line-height:1.6; }
+  .nameInput input { background:#0a1d27; border:1px solid #1c4a56; border-radius:6px; color:#e8f7ff; padding:8px 12px; font-size:13px; text-align:center; width:220px; }
+  .nameInput button { margin-top:10px; padding:8px 18px; border-radius:6px; border:1px solid #3ee0ff; background:#0f3540; color:#9fe8ff; cursor:pointer; font-size:13px; }
+  .confetti { position:absolute; top:-10px; width:8px; height:14px; opacity:.9; animation:fall linear forwards; }
+  @keyframes fall { to { transform:translateY(560px) rotate(360deg); opacity:.2; } }
+
+  /* ---- GEM tutor ---- */
+  @keyframes gemPulse {
+    0%, 100% { filter:drop-shadow(0 0 6px rgba(190,110,255,.7)); transform:scale(1); }
+    50% { filter:drop-shadow(0 0 14px rgba(220,160,255,1)); transform:scale(1.08); }
+  }
+  #gemBtn {
+    margin-top:10px; pointer-events:auto; cursor:pointer; display:inline-flex; align-items:center; gap:7px;
+    font-size:12px; color:#e6c9ff; border:1px solid #7a3fb8; border-radius:6px; padding:5px 10px;
+    background:rgba(30,10,45,.65); width:fit-content;
+  }
+  #gemBtn:hover { background:rgba(60,20,85,.8); }
+  #gemBtn .gemIcon { font-size:14px; animation:gemPulse 1.8s ease-in-out infinite; }
+  #gemBtn .gemPing { width:8px; height:8px; border-radius:50%; background:#39ff9c; box-shadow:0 0 6px #39ff9c; display:none; }
+  #gemBtn.hasTip .gemPing { display:inline-block; }
+
+  #gemBubble {
+    position:fixed; bottom:78px; left:18px; z-index:22; max-width:340px;
+    background:linear-gradient(180deg,#1a0a28,#120620); border:1px solid #7a3fb8; border-radius:12px;
+    padding:14px 16px; box-shadow:0 0 30px rgba(150,60,220,.35); color:#f0e2ff;
+    opacity:0; transform:translateY(10px); pointer-events:none; transition:opacity .2s, transform .2s;
+  }
+  #gemBubble.show { opacity:1; transform:translateY(0); pointer-events:auto; }
+  #gemBubble .gemHead { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+  #gemBubble .gemHead .avatar {
+    width:26px; height:26px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    background:radial-gradient(circle at 35% 30%, #f3d9ff, #a86bff 60%, #5a1f9c); font-size:14px;
+    box-shadow:0 0 10px rgba(190,110,255,.7);
+  }
+  #gemBubble .gemHead b { color:#e6c9ff; font-size:13px; }
+  #gemBubble .gemText { font-size:12.5px; line-height:1.6; color:#e2cfff; margin-bottom:8px; }
+  #gemBubble .gemClose {
+    font-size:11px; color:#9d7ac2; text-decoration:underline; cursor:pointer; background:none; border:none;
+  }
+</style>
+</head>
+<body>
+
+<div id="briefing">
+  <div class="card">
+    <div class="badge">🎫 קריאה רשמית — עדיפות עליונה</div>
+    <h1>הודעת חירום ממוקד השליטה</h1>
+    <div class="role">מונה בזאת לתפקיד: טכנאי רשת מוסמך</div>
+    <p><b style="color:#ffd76a;">שימו לב:</b> מערך הרשת של הארגון קרס באופן חלקי. <b style="color:#ffd76a;">חמש תקלות קריטיות</b> משתקות ברגעים אלו ממש את חדר השרתים, מעבדת המחשבים ומרכז הבקרה (NOC). מערכות התקשורת אינן פועלות כראוי, וללא התערבות מיידית — הן לא ישובו לפעול.</p>
+    <p>אתה נבחר, מתוך כלל הטכנאים הזמינים, כדי להישלח לשטח ולפקח על תהליך השיקום, שלב אחר שלב. זהו תפקיד שדורש דיוק, סבלנות ושיקול דעת מקצועי: כל טעות מעכבת את שיקום המערכת כולה.</p>
+    <p>בכל חדר ימתינו לך אנשי צוות ותחנות עבודה — אך תחנת האבחון נעולה, ו<b style="color:#ffd76a;">המפתח הנוצץ</b> הנדרש לפתיחתה מוסתר איפשהו בשטח. אתר אותו, קרא בעיון את נתוני האבחון במסוף, ובחר בפתרון המקצועי הנכון — בזהירות, כיאה לתפקיד המוטל עליך.</p>
+    <div class="startBtn" id="briefingStart">אני מקבל את התפקיד ➜</div>
+  </div>
+</div>
+
+<div id="blocker">
+  <h1>חדר בקרת רשת — משימת שיקום דחופה</h1>
+  <div class="greet" id="greetLine">בהצלחה, טכנאי. השטח ממתין לך. 🔧</div>
+  <p>חמישה חדרים, חמש תקלות רשת קריטיות. בכל חדר ימתינו אנשי צוות ותחנות עבודה — אך המפתח לפתיחת תחנת האבחון מוסתר בשטח. אתר אותו, לחץ עליו, ופתור את התקלה במקצועיות כדי להמשיך לחדר הבא.</p>
+  <div class="controlsRow">
+    <div><span class="keycap">W</span><span class="keycap">A</span><span class="keycap">S</span><span class="keycap">D</span> תזוזה</div>
+    <div>🖱️ עכבר — הסתכלות</div>
+    <div><span class="keycap">E</span> / 🔑 לחיצה על המפתח</div>
+  </div>
+  <div class="startBtn">לחץ כדי להתחיל</div>
+  <div class="hint">דורש עכבר ומקלדת</div>
+</div>
+
+<div id="hud">
+  <div class="title">🖧 משימת רשת בארגון — חדר בריחה</div>
+  <div id="objective">חדר 1: אתרי את תחנת העבודה בחדר הראשון</div>
+  <div id="roomProgress"></div>
+  <div id="codeDisplay" style="margin-top:8px; font-size:13px; color:#ffd76a; letter-spacing:1px;">קוד: —</div>
+  <div id="musicToggle" style="margin-top:10px; pointer-events:auto; cursor:pointer; display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#8fd9ec; border:1px solid #1c4a56; border-radius:6px; padding:5px 10px; background:rgba(6,14,22,.6); width:fit-content;">🔊 מוזיקה</div>
+  <div id="gemBtn" onclick="toggleGemBubble()"><span class="gemIcon">💎</span> חונך GEM <span class="keycap" style="margin-inline-start:2px;">G</span> <span class="gemPing"></span></div>
+</div>
+
+<div id="gemBubble">
+  <div class="gemHead"><span class="avatar">💎</span><b>GEM — החונך הנוצץ</b></div>
+  <div class="gemText" id="gemText">היי, אני GEM! אני כאן אם תיתקע בדרך.</div>
+  <button class="gemClose" onclick="toggleGemBubble(false)">סגירה</button>
+</div>
+
+<div id="controlsLegend">
+  <div><span class="keycap">W</span><span class="keycap">A</span><span class="keycap">S</span><span class="keycap">D</span>תזוזה</div>
+  <div>🖱️ הסתכלות</div>
+  <div><span class="keycap">E</span>אינטראקציה</div>
+  <div><span class="keycap">G</span>חונך GEM</div>
+</div>
+
+<div id="crosshair">🪄</div>
+<div id="prompt"></div>
+<div id="modal"><div class="panel" id="panelContent"></div></div>
+
+<div id="victory">
+  <div class="trophy">🏆</div>
+  <h1>משימת רשת בארגון — הושלמה!</h1>
+  <p>פתרת בהצלחה את חמשת חדרי משימת הרשת וגילית את כל ספרות הקוד.</p>
+  <p style="color:#ffd76a; font-size:15px; margin-top:4px; letter-spacing:2px;">רצף הקודים: 2 → 5 → 8 → 9 → 0</p>
+  <p style="color:#2fd68a; font-size:15px; margin-top:2px; letter-spacing:2px;">🔓 קוד יציאה: 25890</p>
+  <div class="nameInput">
+    <div style="font-size:13px; color:#8fb9c9; margin-bottom:6px;">הזני שם להדפסה על התעודה:</div>
+    <input type="text" id="studentName" placeholder="דני" />
+    <div><button onclick="renderCertificate()">הפק תעודה</button></div>
+  </div>
+  <div class="certificate" id="certificate">
+    <div style="font-size:32px;">🎖️</div>
+    <h3 style="color:#e8f7ff; font-size:16px;">תעודת השלמת משימת רשת בארגון</h3>
+    <div class="name" id="certName">—</div>
+    <div class="desc">פתר בהצלחה את חמשת חדרי משימת הרשת — חושך בארון התקשורת, מתקפת הלולאה המסתורית, כלואים בתוך המחלקה, חומת האש הנעולה, ואבודים ללא מפה — וגילה את קוד היציאה 25890.</div>
+    <div style="display:flex; justify-content:space-between; margin-top:14px; font-size:11.5px; color:#5a8a99;"><span id="certDate"></span><span>מדריך הרשתות</span></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+
+// ================= SCENE SETUP =================
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x02050a);
+scene.fog = new THREE.Fog(0x02050a, 7, 30);
+
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth/window.innerHeight, 0.1, 100);
+camera.position.set(-12, 1.7, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias:true, powerPreference:'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+if(THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
+if(THREE.ACESFilmicToneMapping){ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15; }
+document.body.appendChild(renderer.domElement);
+
+// subtle cinematic vignette + film-grain-ish overlay purely via CSS, sits above the canvas
+const vignetteEl = document.createElement('div');
+vignetteEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:15;background:radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0,0,0,.22) 100%);mix-blend-mode:multiply;';
+document.body.appendChild(vignetteEl);
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+scene.add(new THREE.AmbientLight(0x1c3846, 1.9));
+scene.add(new THREE.HemisphereLight(0x3ee0ff, 0x030a10, 0.7));
+
+const CYAN = 0x3ee0ff, MAGENTA = 0xd926ff, AMBER = 0xffb020, GREEN = 0x39ff9c, VIOLET = 0xa06aff;
+
+const key1 = new THREE.PointLight(CYAN, 0.55, 20, 1.8); key1.position.set(-12,3.8,0); key1.castShadow = true; key1.shadow.mapSize.set(1024,1024); scene.add(key1);
+const key2 = new THREE.PointLight(MAGENTA, 0.5, 20, 1.8); key2.position.set(0,3.8,0); scene.add(key2);
+const key3 = new THREE.PointLight(AMBER, 0.5, 20, 1.8); key3.position.set(12,3.8,0); scene.add(key3);
+const key4 = new THREE.PointLight(GREEN, 0.5, 20, 1.8); key4.position.set(24,3.8,0); scene.add(key4);
+const key5 = new THREE.PointLight(VIOLET, 0.5, 20, 1.8); key5.position.set(36,3.8,0); scene.add(key5);
+
+// soft, bright office ceiling-panel fill lights (plain white) so the space reads as well-lit, not moody
+const officeFill1 = new THREE.PointLight(0xffffff, 1.1, 22, 1.8); officeFill1.position.set(-12,4.5,0); scene.add(officeFill1);
+const officeFill2 = new THREE.PointLight(0xffffff, 1.1, 22, 1.8); officeFill2.position.set(12,4.5,0); scene.add(officeFill2);
+const officeFill3 = new THREE.PointLight(0xffffff, 1.1, 22, 1.8); officeFill3.position.set(30,4.5,0); scene.add(officeFill3);
+
+// low, warm rim lights near the floor in every zone add depth and a "cinematic" bounce look
+[[-12,CYAN],[0,MAGENTA],[12,AMBER],[24,GREEN],[36,VIOLET]].forEach(([x,c])=>{
+  const rim = new THREE.PointLight(c, 0.2, 7, 2); rim.position.set(x,0.35,0); scene.add(rim);
+});
+
+// soft overhead "sky" light with shadows, ties the whole hallway together under one coherent light direction
+const sun = new THREE.DirectionalLight(0x9fd6ff, 0.55);
+sun.position.set(6, 9, 3);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left = -26; sun.shadow.camera.right = 26;
+sun.shadow.camera.top = 12; sun.shadow.camera.bottom = -12;
+sun.shadow.camera.near = 1; sun.shadow.camera.far = 40;
+sun.shadow.bias = -0.0015;
+scene.add(sun);
+
+// ---- soft additive glow halo sprites: a cheap stand-in for real bloom that
+// still gives the neon fixtures a warm halo instead of a hard-edged dot ----
+function buildGlowTexture(){
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d');
+  const grd = ctx.createRadialGradient(64,64,0,64,64,64);
+  grd.addColorStop(0,'rgba(255,255,255,0.9)');
+  grd.addColorStop(0.4,'rgba(255,255,255,0.35)');
+  grd.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle = grd;
+  ctx.fillRect(0,0,128,128);
+  return new THREE.CanvasTexture(c);
+}
+const glowTex = buildGlowTexture();
+function addGlowHalo(x,y,z,color,scale){
+  const mat = new THREE.SpriteMaterial({ map:glowTex, color, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false });
+  const s = new THREE.Sprite(mat);
+  s.scale.set(scale,scale,scale);
+  s.position.set(x,y,z);
+  scene.add(s);
+  return s;
+}
+[[-12,CYAN],[0,MAGENTA],[12,AMBER],[24,GREEN],[36,VIOLET]].forEach(([x,c])=>{
+  addGlowHalo(x, 3.8, 0, c, 3.2);
+});
+
+// extra fill lights directly over the server racks so room 1 reads clearly
+const rackFill1 = new THREE.PointLight(CYAN, 0.9, 10, 1.6); rackFill1.position.set(-14.5, 2.6, -4); scene.add(rackFill1);
+const rackFill2 = new THREE.PointLight(CYAN, 0.9, 10, 1.6); rackFill2.position.set(-9.5, 2.6, -4); scene.add(rackFill2);
+const rackFill3 = new THREE.PointLight(CYAN, 0.8, 10, 1.6); rackFill3.position.set(-14.5, 2.6, 4); scene.add(rackFill3);
+
+// ================= OFFICE CARPET-TILE FLOOR TEXTURE =================
+function buildGridTexture(){
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#04090f';
+  ctx.fillRect(0,0,256,256);
+  ctx.strokeStyle = 'rgba(62,224,255,0.5)';
+  ctx.lineWidth = 2;
+  for(let i=0;i<=256;i+=32){
+    ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i,256); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0,i); ctx.lineTo(256,i); ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(18,6);
+  return tex;
+}
+const gridTex = buildGridTexture();
+
+// ================= MATERIALS =================
+const floorMat = new THREE.MeshStandardMaterial({ map:gridTex, roughness:0.85, emissive:0x061a22, emissiveIntensity:0.4 });
+const wallMatCyan = new THREE.MeshStandardMaterial({ color:0x0a1a22, roughness:0.9, metalness:0.15 });
+const wallMatMagenta = new THREE.MeshStandardMaterial({ color:0x1a0e22, roughness:0.9, metalness:0.15 });
+const wallMatAmber = new THREE.MeshStandardMaterial({ color:0x221a0a, roughness:0.9, metalness:0.15 });
+const wallMatGreen = new THREE.MeshStandardMaterial({ color:0x0a2216, roughness:0.9, metalness:0.15 });
+const wallMatViolet = new THREE.MeshStandardMaterial({ color:0x160a22, roughness:0.9, metalness:0.15 });
+const wallMat = wallMatCyan; // used by divider walls (shared, neutral)
+const ceilMatCyan = new THREE.MeshStandardMaterial({ color:0x040d12, roughness:1 });
+const ceilMatMagenta = new THREE.MeshStandardMaterial({ color:0x0c0510, roughness:1 });
+const ceilMatAmber = new THREE.MeshStandardMaterial({ color:0x120d04, roughness:1 });
+const ceilMatGreen = new THREE.MeshStandardMaterial({ color:0x041206, roughness:1 });
+const ceilMatViolet = new THREE.MeshStandardMaterial({ color:0x0d0412, roughness:1 });
+const metalMat = new THREE.MeshStandardMaterial({ color:0xaab2b8, roughness:0.45, metalness:0.55 });
+const doorOpenMat = new THREE.MeshStandardMaterial({ color:0xc7e4da, roughness:0.5, metalness:0.2, emissive:0x1fd6a0, emissiveIntensity:0.18 });
+const doorLockedMat = new THREE.MeshStandardMaterial({ color:0xe2c3cb, roughness:0.55, emissive:0xd92650, emissiveIntensity:0.22 });
+
+// ================= ROOM SHELL =================
+const X0=-18, X1=42, Z0=-6, Z1=6, H=6;
+
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(X1-X0, Z1-Z0), floorMat);
+floor.rotation.x = -Math.PI/2;
+floor.position.set((X0+X1)/2, 0, 0);
+floor.receiveShadow = true;
+scene.add(floor);
+
+// ceiling split into three zone-tinted segments so each room reads differently overhead
+function ceilSeg(x0,x1,mat){
+  const seg = new THREE.Mesh(new THREE.PlaneGeometry(x1-x0, Z1-Z0), mat);
+  seg.rotation.x = Math.PI/2;
+  seg.position.set((x0+x1)/2, H, 0);
+  scene.add(seg);
+}
+ceilSeg(X0,-6,ceilMatCyan);
+ceilSeg(-6,6,ceilMatMagenta);
+ceilSeg(6,18,ceilMatAmber);
+ceilSeg(18,30,ceilMatGreen);
+ceilSeg(30,X1,ceilMatViolet);
+
+// side walls split into three zone-tinted segments per side
+function wallSeg(x0,x1,z,ry,mat){
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(x1-x0,H), mat);
+  m.position.set((x0+x1)/2, H/2, z);
+  m.rotation.y = ry;
+  m.receiveShadow = true;
+  scene.add(m);
+}
+[[X0,-6,wallMatCyan],[-6,6,wallMatMagenta],[6,18,wallMatAmber],[18,30,wallMatGreen],[30,X1,wallMatViolet]].forEach(([a,b,mat])=>{
+  wallSeg(a,b,Z0,0,mat);
+  wallSeg(a,b,Z1,Math.PI,mat);
+});
+
+// ================= HIGH-RISE GLASS WINDOWS WITH CITY-SKYLINE VIEW =================
+// floor-to-ceiling curtain-wall glazing set into every zone wall, so the office
+// reads as a real high-floor workplace rather than a windowless bunker
+function buildSkylineTexture(){
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 256;
+  const ctx = c.getContext('2d');
+  const sky = ctx.createLinearGradient(0,0,0,256);
+  sky.addColorStop(0,'#bcd7ec'); sky.addColorStop(0.55,'#dde9f2'); sky.addColorStop(1,'#f1f5f7');
+  ctx.fillStyle = sky; ctx.fillRect(0,0,512,256);
+  // soft distant clouds
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  for(let i=0;i<9;i++){
+    const cx = Math.random()*512, cy = 18+Math.random()*60, r = 16+Math.random()*20;
+    ctx.beginPath(); ctx.ellipse(cx,cy,r*1.6,r*0.5,0,0,Math.PI*2); ctx.fill();
+  }
+  // two parallax layers of distant office-tower silhouettes
+  function drawSkyline(baseY,color){
+    let x = -20;
+    while(x < 540){
+      const w = 16 + Math.random()*26, h = 40 + Math.random()*115;
+      ctx.fillStyle = color; ctx.fillRect(x, baseY-h, w, h);
+      ctx.fillStyle = 'rgba(255,235,190,0.5)';
+      for(let wy=baseY-h+8; wy<baseY-6; wy+=10){
+        for(let wx=x+4; wx<x+w-4; wx+=8){
+          if(Math.random()>0.6) ctx.fillRect(wx,wy,3,4);
+        }
+      }
+      x += w + 6 + Math.random()*10;
+    }
+  }
+  drawSkyline(232,'#aebac6');
+  drawSkyline(240,'#8f9ca9');
+  return new THREE.CanvasTexture(c);
+}
+const skylineTex = buildSkylineTexture();
+const windowFrameMat = new THREE.MeshStandardMaterial({ color:0x2c343a, roughness:0.4, metalness:0.55 });
+function buildWindowWall(x0,x1,z,ry){
+  const w = x0<x1 ? x1-x0 : x0-x1;
+  const wy0 = 1.0, wy1 = 5.0, wh = wy1-wy0;
+  const tex = skylineTex.clone();
+  tex.needsUpdate = true;
+  tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.repeat.set(Math.max(1, w/12), 1);
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(w, wh), new THREE.MeshBasicMaterial({ map:tex }));
+  glass.position.set((x0+x1)/2, (wy0+wy1)/2, z + (ry===0 ? 0.015 : -0.015));
+  glass.rotation.y = ry;
+  scene.add(glass);
+  // mullions dividing the glazing into panes, plus an outer frame
+  const paneCount = Math.max(1, Math.round(w/3));
+  for(let i=1;i<paneCount;i++){
+    const mx = x0 + (w/paneCount)*i;
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.05, wh, 0.06), windowFrameMat);
+    bar.position.set(mx, (wy0+wy1)/2, z);
+    scene.add(bar);
+  }
+  const hbar = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, 0.06), windowFrameMat);
+  hbar.position.set((x0+x1)/2, wy0+wh/2, z);
+  scene.add(hbar);
+  [wy0,wy1].forEach(y=>{
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(w,0.07,0.07), windowFrameMat);
+    cap.position.set((x0+x1)/2, y, z);
+    scene.add(cap);
+  });
+  [x0,x1].forEach(x=>{
+    const side = new THREE.Mesh(new THREE.BoxGeometry(0.07, wh, 0.07), windowFrameMat);
+    side.position.set(x, (wy0+wy1)/2, z);
+    scene.add(side);
+  });
+}
+[[X0,-6],[-6,6],[6,18],[18,30],[30,X1]].forEach(([a,b])=>{
+  buildWindowWall(a,b,Z0,0);
+  buildWindowWall(a,b,Z1,Math.PI);
+});
+
+function wallXZ(w,h,x,y,z,ry){
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w,h), wallMat);
+  m.position.set(x,y,z);
+  m.rotation.y = ry;
+  m.receiveShadow = true;
+  scene.add(m);
+}
+wallXZ(Z1-Z0, H, X0, H/2, 0, Math.PI/2);
+wallXZ(Z1-Z0, H, X1, H/2, 0, -Math.PI/2);
+
+// zone accent stripes per department (subtle painted brand-color trim, office-style — not glowing neon)
+function neonStrip(x0,x1,z,y,color){
+  const strip = new THREE.Mesh(new THREE.BoxGeometry(x1-x0,0.06,0.06), new THREE.MeshStandardMaterial({ color, roughness:0.5, metalness:0.25, emissive:color, emissiveIntensity:0.35 }));
+  strip.position.set((x0+x1)/2, y, z);
+  scene.add(strip);
+}
+[[X0,-6,CYAN],[-6,6,MAGENTA],[6,18,AMBER],[18,30,GREEN],[30,X1,VIOLET]].forEach(([a,b,c])=>{
+  neonStrip(a,b,Z0,0.04,c); neonStrip(a,b,Z1,0.04,c);
+  neonStrip(a,b,Z0,H-0.04,c); neonStrip(a,b,Z1,H-0.04,c);
+});
+
+// ================= FLOATING DATA PARTICLES (binary digits) =================
+const particles = [];
+const particleColors = [CYAN, MAGENTA, AMBER];
+function buildBinaryDigitTexture(digit, colorHex){
+  const canvas = document.createElement('canvas');
+  canvas.width = 64; canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0,0,64,64);
+  ctx.font = 'bold 46px Consolas, "Courier New", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const c = '#' + colorHex.toString(16).padStart(6,'0');
+  ctx.shadowColor = c;
+  ctx.shadowBlur = 16;
+  ctx.fillStyle = c;
+  ctx.fillText(digit, 32, 35);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+for(let i=0;i<28;i++){
+  const col = particleColors[i%3];
+  const digit = Math.random() < 0.5 ? '0' : '1';
+  const tex = buildBinaryDigitTexture(digit, col);
+  const p = new THREE.Sprite(new THREE.SpriteMaterial({ map:tex, transparent:true, depthWrite:false }));
+  p.scale.set(0.24,0.24,1);
+  p.position.set(THREE.MathUtils.randFloat(X0+1,X1-1), THREE.MathUtils.randFloat(0.4,3.8), THREE.MathUtils.randFloat(Z0+0.4,Z1-0.4));
+  p.userData.speed = THREE.MathUtils.randFloat(0.5,1.5);
+  scene.add(p);
+  particles.push(p);
+}
+
+// ================= INTERACTABLES REGISTRY =================
+const interactables = [];
+function registerInteractable(mesh, type, data, promptText){
+  mesh.userData.interactType = type;
+  mesh.userData.interactData = data || {};
+  mesh.userData.promptText = promptText;
+  interactables.push(mesh);
+}
+
+// ================= DIVIDER WALLS WITH DOORS =================
+const DOOR_HALF = 1.6;
+
+function buildDivider(xPos){
+  const segA = new THREE.Mesh(new THREE.BoxGeometry(0.3, H, (-DOOR_HALF - Z0)), wallMat);
+  segA.position.set(xPos, H/2, (Z0 + (-DOOR_HALF))/2);
+  segA.castShadow = true; segA.receiveShadow = true;
+  scene.add(segA);
+
+  const segB = new THREE.Mesh(new THREE.BoxGeometry(0.3, H, (Z1 - DOOR_HALF)), wallMat);
+  segB.position.set(xPos, H/2, (DOOR_HALF + Z1)/2);
+  segB.castShadow = true; segB.receiveShadow = true;
+  scene.add(segB);
+
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(0.3, H-3.2, DOOR_HALF*2), wallMat);
+  lintel.position.set(xPos, H-((H-3.2)/2), 0);
+  scene.add(lintel);
+
+  const doorSlab = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.2, DOOR_HALF*2-0.1), doorLockedMat);
+  doorSlab.position.set(xPos, 1.6, 0);
+  doorSlab.castShadow = true;
+  scene.add(doorSlab);
+
+  const indicator = new THREE.Mesh(new THREE.BoxGeometry(0.1,0.15,DOOR_HALF*1.6), new THREE.MeshStandardMaterial({ color:0xd92650, emissive:0xd92650, emissiveIntensity:1 }));
+  indicator.position.set(xPos, 3.35, 0);
+  scene.add(indicator);
+
+  return { xPos, doorSlab, indicator, open:false };
+}
+const door1 = buildDivider(-6);
+const door2 = buildDivider(6);
+const door3 = buildDivider(18);
+const door4 = buildDivider(30);
+
+function openDoor(door){
+  playDoorOpenSound();
+  triggerDramaticSwell();
+  door.open = true;
+  door.doorSlab.material = doorOpenMat;
+  door.indicator.material.color.set(0x2fd68a);
+  door.indicator.material.emissive.set(0x2fd68a);
+  const targetY = -3.2;
+  const startY = door.doorSlab.position.y;
+  const duration = 800;
+  const t0 = performance.now();
+  function step(){
+    const t = Math.min(1, (performance.now()-t0)/duration);
+    door.doorSlab.position.y = startY + (targetY-startY)*t;
+    if(t<1) requestAnimationFrame(step);
+  }
+  step();
+}
+
+// ================= ROOM DECOR =================
+
+// -- distinct raised-floor tile look for the server room zone (room 1) --
+function buildServerFloorTiles(){
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#0b1418';
+  ctx.fillRect(0,0,128,128);
+  ctx.strokeStyle = 'rgba(62,224,255,0.35)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(3,3,122,122);
+  ctx.fillStyle = 'rgba(62,224,255,0.18)';
+  for(let yy=18; yy<128; yy+=22){
+    for(let xx=18; xx<128; xx+=22){
+      ctx.beginPath(); ctx.arc(xx,yy,3,0,Math.PI*2); ctx.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(6,6);
+  const tileMat = new THREE.MeshStandardMaterial({ map:tex, roughness:0.7, metalness:0.5, emissive:0x082028, emissiveIntensity:0.25 });
+  const tiles = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), tileMat);
+  tiles.rotation.x = -Math.PI/2;
+  tiles.position.set(-12, 0.008, 0);
+  tiles.receiveShadow = true;
+  scene.add(tiles);
+}
+buildServerFloorTiles();
+
+// -- checkered classroom vinyl-tile floor for the computer lab zone (room 2) --
+function buildLabFloorTiles(){
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#160c1c';
+  ctx.fillRect(0,0,128,128);
+  const cell = 32;
+  for(let yy=0; yy<128; yy+=cell){
+    for(let xx=0; xx<128; xx+=cell){
+      const dark = ((xx/cell)+(yy/cell)) % 2 === 0;
+      ctx.fillStyle = dark ? 'rgba(217,38,255,0.10)' : 'rgba(217,38,255,0.03)';
+      ctx.fillRect(xx,yy,cell,cell);
+    }
+  }
+  ctx.strokeStyle = 'rgba(217,38,255,0.3)';
+  ctx.lineWidth = 1.5;
+  for(let i=0;i<=128;i+=cell){
+    ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i,128); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0,i); ctx.lineTo(128,i); ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(6,6);
+  const tileMat = new THREE.MeshStandardMaterial({ map:tex, roughness:0.75, metalness:0.15, emissive:0x1a0822, emissiveIntensity:0.2 });
+  const tiles = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), tileMat);
+  tiles.rotation.x = -Math.PI/2;
+  tiles.position.set(0, 0.008, 0);
+  tiles.receiveShadow = true;
+  scene.add(tiles);
+}
+buildLabFloorTiles();
+
+// -- polished control-room floor for the NOC zone (room 3) --
+function buildNocFloorTiles(){
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#1c1406';
+  ctx.fillRect(0,0,128,128);
+  ctx.strokeStyle = 'rgba(255,176,32,0.3)';
+  ctx.lineWidth = 2;
+  for(let i=0;i<=128;i+=16){
+    ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i,128); ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(255,176,32,0.15)';
+  for(let i=0;i<=128;i+=64){
+    ctx.beginPath(); ctx.moveTo(0,i); ctx.lineTo(128,i); ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(6,6);
+  const tileMat = new THREE.MeshStandardMaterial({ map:tex, roughness:0.6, metalness:0.35, emissive:0x201404, emissiveIntensity:0.25 });
+  const tiles = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), tileMat);
+  tiles.rotation.x = -Math.PI/2;
+  tiles.position.set(12, 0.008, 0);
+  tiles.receiveShadow = true;
+  scene.add(tiles);
+}
+buildNocFloorTiles();
+
+// -- hex-panel security-ops floor for the firewall/transport-layer zone (room 4) --
+function buildFirewallFloorTiles(){
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#051a10';
+  ctx.fillRect(0,0,128,128);
+  ctx.strokeStyle = 'rgba(57,255,156,0.28)';
+  ctx.lineWidth = 2;
+  const hexR = 18;
+  for(let row=0; row<5; row++){
+    for(let col=0; col<5; col++){
+      const cx = col*32 + (row%2?16:0);
+      const cy = row*28;
+      ctx.beginPath();
+      for(let i=0;i<6;i++){
+        const ang = Math.PI/3*i;
+        const px = cx + hexR*0.5*Math.cos(ang), py = cy + hexR*0.5*Math.sin(ang);
+        i===0 ? ctx.moveTo(px,py) : ctx.lineTo(px,py);
+      }
+      ctx.closePath(); ctx.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(6,6);
+  const tileMat = new THREE.MeshStandardMaterial({ map:tex, roughness:0.65, metalness:0.4, emissive:0x062818, emissiveIntensity:0.28 });
+  const tiles = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), tileMat);
+  tiles.rotation.x = -Math.PI/2;
+  tiles.position.set(24, 0.008, 0);
+  tiles.receiveShadow = true;
+  scene.add(tiles);
+}
+buildFirewallFloorTiles();
+
+// -- diamond-grid application-layer floor for the final zone (room 5) --
+function buildAppFloorTiles(){
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#130a1c';
+  ctx.fillRect(0,0,128,128);
+  ctx.strokeStyle = 'rgba(160,106,255,0.32)';
+  ctx.lineWidth = 2;
+  for(let yy=-16; yy<160; yy+=32){
+    ctx.beginPath();
+    ctx.moveTo(0,yy+16); ctx.lineTo(16,yy); ctx.lineTo(32,yy+16); ctx.lineTo(16,yy+32); ctx.closePath();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(32,yy+16); ctx.lineTo(48,yy); ctx.lineTo(64,yy+16); ctx.lineTo(48,yy+32); ctx.closePath();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(64,yy+16); ctx.lineTo(80,yy); ctx.lineTo(96,yy+16); ctx.lineTo(80,yy+32); ctx.closePath();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(96,yy+16); ctx.lineTo(112,yy); ctx.lineTo(128,yy+16); ctx.lineTo(112,yy+32); ctx.closePath();
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(6,6);
+  const tileMat = new THREE.MeshStandardMaterial({ map:tex, roughness:0.62, metalness:0.4, emissive:0x1c0e2a, emissiveIntensity:0.28 });
+  const tiles = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), tileMat);
+  tiles.rotation.x = -Math.PI/2;
+  tiles.position.set(36, 0.008, 0);
+  tiles.receiveShadow = true;
+  scene.add(tiles);
+}
+buildAppFloorTiles();
+
+const blinkLEDs = [];
+
+// -- key/lock markers resting on the desks near every interactable, visible from across the room --
+// three states: 'locked' (red padlock, mission not reachable yet), 'key' (glowing gold
+// key, mission ready to click open) and 'done' (green check, mission solved)
+const floatIcons = [];
+function buildIconTexture(kind){
+  const c = document.createElement('canvas');
+  c.width = 96; c.height = 96;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0,0,96,96);
+  const glow = kind==='locked' ? 'rgba(217,38,80,0.20)' : kind==='done' ? 'rgba(47,214,138,0.22)' : 'rgba(255,215,106,0.20)';
+  const ring = kind==='locked' ? '#d92650' : kind==='done' ? '#2fd68a' : '#ffd76a';
+  ctx.beginPath(); ctx.arc(48,48,40,0,Math.PI*2); ctx.fillStyle = glow; ctx.fill();
+  ctx.beginPath(); ctx.arc(48,48,32,0,Math.PI*2); ctx.fillStyle = ring; ctx.fill();
+  ctx.fillStyle = '#1a1204';
+  if(kind==='locked'){
+    // padlock glyph
+    ctx.strokeStyle = '#1a1204'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(48,42,11,Math.PI,0,false); ctx.stroke();
+    ctx.fillRect(32,42,32,24);
+  } else if(kind==='done'){
+    // checkmark glyph
+    ctx.strokeStyle = '#0d2a1c'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(30,50); ctx.lineTo(43,62); ctx.lineTo(68,34); ctx.stroke();
+  } else {
+    // key glyph: circular bow + shaft + teeth
+    ctx.strokeStyle = '#1a1204'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(38,42,11,0,Math.PI*2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(47,50); ctx.lineTo(68,71); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(60,63); ctx.lineTo(68,55); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(66,69); ctx.lineTo(73,62); ctx.stroke();
+  }
+  return new THREE.CanvasTexture(c);
+}
+const iconTexLocked = buildIconTexture('locked');
+const iconTexKey = buildIconTexture('key');
+const iconTexDone = buildIconTexture('done');
+function setIconState(sprite, kind){
+  sprite.material.map = kind==='locked' ? iconTexLocked : kind==='done' ? iconTexDone : iconTexKey;
+  sprite.material.needsUpdate = true;
+  sprite.userData.state = kind;
+}
+function buildFloatIcon(x,y,z,kind){
+  kind = kind || 'key';
+  const mat = new THREE.SpriteMaterial({ map:(kind==='locked'?iconTexLocked:kind==='done'?iconTexDone:iconTexKey), transparent:true, depthTest:true });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(0.5,0.5,0.5);
+  sprite.position.set(x,y,z);
+  sprite.userData.baseY = y;
+  sprite.userData.phase = Math.random()*10;
+  sprite.userData.state = kind;
+  scene.add(sprite);
+  floatIcons.push(sprite);
+  return sprite;
+}
+
+
+// ================= PEOPLE (DOLL-STYLE STAFF / STUDENTS) =================
+// Stylized "toy figurine" character: oversized round head, ball-jointed limbs
+// (like a classic wooden artist's doll), glossy painted-plastic finish, big
+// friendly eyes and a warm smile. Gently idles (breathing bob + slow head
+// turn) so the rooms feel inhabited without needing a rigged skeleton.
+const idleFolks = [];
+function buildPerson(x,z,rotY,uniformColor,skinTone,patrol){
+  skinTone = skinTone || 0xe0b090;
+  const grp = new THREE.Group();
+
+  // glossy "painted plastic / porcelain doll" finish for every part
+  const legMat = new THREE.MeshStandardMaterial({ color:0x232c36, roughness:0.25, metalness:0.15 });
+  const uniformMat = new THREE.MeshStandardMaterial({ color:uniformColor, roughness:0.22, metalness:0.12, emissive:uniformColor, emissiveIntensity:0.14 });
+  const skinMat = new THREE.MeshStandardMaterial({ color:skinTone, roughness:0.2, metalness:0.05 });
+  const jointMat = new THREE.MeshStandardMaterial({ color:skinTone, roughness:0.2, metalness:0.08 });
+
+  // chibi-style proportions: big head, small compact body
+  const legMeshes = [];
+  [-0.11,0.11].forEach(lx=>{
+    const legGrp = new THREE.Group();
+    legGrp.position.set(lx,0.40,0);
+    const hipJoint = new THREE.Mesh(new THREE.SphereGeometry(0.095,10,8), jointMat);
+    legGrp.add(hipJoint);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.075,0.075,0.38,10), legMat);
+    leg.position.y = -0.19;
+    leg.castShadow = true;
+    legGrp.add(leg);
+    const ankleJoint = new THREE.Mesh(new THREE.SphereGeometry(0.075,8,6), jointMat);
+    ankleJoint.position.set(0,-0.38,0);
+    legGrp.add(ankleJoint);
+    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.095,8,6), uniformMat);
+    foot.scale.set(1,0.6,1.3);
+    foot.position.set(0,-0.4,0.03);
+    legGrp.add(foot);
+    grp.add(legGrp);
+    legMeshes.push(legGrp);
+  });
+
+  // torso — short, rounded, doll-like
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.19,0.34,12), uniformMat);
+  torso.position.set(0,0.92,0);
+  torso.castShadow = true;
+  grp.add(torso);
+  const hips = new THREE.Mesh(new THREE.SphereGeometry(0.19,12,8), uniformMat);
+  hips.position.set(0,0.75,0);
+  grp.add(hips);
+  const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.22,12,10), uniformMat);
+  shoulders.position.set(0,1.1,0);
+  grp.add(shoulders);
+
+  // arms — ball-jointed like a wooden artist's doll
+  const armGeo = new THREE.CylinderGeometry(0.065,0.065,0.32,8);
+  [-0.27,0.27].forEach(ax=>{
+    const shoulderJoint = new THREE.Mesh(new THREE.SphereGeometry(0.08,8,6), jointMat);
+    shoulderJoint.position.set(ax,1.08,0);
+    grp.add(shoulderJoint);
+    const arm = new THREE.Mesh(armGeo, uniformMat);
+    arm.position.set(ax,0.9,0);
+    arm.rotation.z = ax<0 ? 0.16 : -0.16;
+    arm.castShadow = true;
+    grp.add(arm);
+    const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.06,8,6), jointMat);
+    elbowJoint.position.set(ax + (ax<0?-0.015:0.015), 0.75, 0);
+    grp.add(elbowJoint);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.075,10,8), skinMat);
+    hand.position.set(ax + (ax<0?-0.03:0.03), 0.63, 0);
+    grp.add(hand);
+  });
+
+  // head group (separate so it can turn independently) — oversized, doll-like
+  const headGrp = new THREE.Group();
+  headGrp.position.set(0,1.36,0);
+  const neckJoint = new THREE.Mesh(new THREE.SphereGeometry(0.075,8,6), jointMat);
+  neckJoint.position.y = -0.13;
+  headGrp.add(neckJoint);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.255,20,16), skinMat);
+  head.castShadow = true;
+  headGrp.add(head);
+  // big glossy round hair cap
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.27,16,12,0,Math.PI*2,0,Math.PI/1.7), new THREE.MeshStandardMaterial({ color:0x1c1410, roughness:0.18, metalness:0.15 }));
+  hair.position.y = 0.03;
+  headGrp.add(hair);
+  // big friendly dot eyes
+  const eyeMat = new THREE.MeshStandardMaterial({ color:0x1a1410, roughness:0.15, metalness:0.2 });
+  const eyeHighlightMat = new THREE.MeshStandardMaterial({ color:0xffffff, roughness:0.1, emissive:0xffffff, emissiveIntensity:0.3 });
+  [-0.09,0.09].forEach(ex=>{
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.038,10,8), eyeMat);
+    eye.position.set(ex,0.01,0.235);
+    headGrp.add(eye);
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.012,6,6), eyeHighlightMat);
+    glint.position.set(ex+0.012,0.03,0.255);
+    headGrp.add(glint);
+  });
+  // rosy doll cheeks
+  const cheekMat = new THREE.MeshStandardMaterial({ color:0xff9aa8, roughness:0.4, transparent:true, opacity:0.55 });
+  [-0.16,0.16].forEach(cx=>{
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.045,8,6), cheekMat);
+    cheek.scale.set(1,0.7,0.4);
+    cheek.position.set(cx,-0.06,0.225);
+    headGrp.add(cheek);
+  });
+  // warm friendly smile
+  const mouthMat = new THREE.MeshStandardMaterial({ color:0x8a4a45, roughness:0.3 });
+  const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.05,0.011,6,10,Math.PI), mouthMat);
+  mouth.rotation.z = Math.PI;
+  mouth.position.set(0,-0.09,0.225);
+  headGrp.add(mouth);
+  grp.add(headGrp);
+
+  const badge = new THREE.Mesh(new THREE.BoxGeometry(0.08,0.1,0.02), new THREE.MeshStandardMaterial({ color:0xffffff, emissive:uniformColor, emissiveIntensity:0.8 }));
+  badge.position.set(0.13,0.98,0.19);
+  grp.add(badge);
+
+  grp.position.set(x,0,z);
+  grp.rotation.y = rotY;
+  grp.scale.setScalar(0.62); // small, toy-figurine sized
+  grp.userData.headGrp = headGrp;
+  grp.userData.torso = torso;
+  grp.userData.legMeshes = legMeshes;
+  grp.userData.baseY = 0;
+  grp.userData.phase = Math.random()*10;
+  grp.userData.turnPhase = Math.random()*10;
+  if(patrol && patrol.length >= 2){
+    grp.userData.patrol = { points:patrol, idx:0, speed:0.55 + Math.random()*0.15, pause:0, facing:rotY };
+  }
+  scene.add(grp);
+  idleFolks.push(grp);
+  return grp;
+}
+
+// ================= SEATED PERSON (sitting at a computer station) =================
+// Same doll-style figure as buildPerson, but with bent knees so the character
+// looks properly seated in a desk chair instead of standing/patrolling.
+function buildSeatedPerson(x,z,rotY,uniformColor,skinTone){
+  skinTone = skinTone || 0xe0b090;
+  const grp = new THREE.Group();
+
+  const legMat = new THREE.MeshStandardMaterial({ color:0x232c36, roughness:0.25, metalness:0.15 });
+  const uniformMat = new THREE.MeshStandardMaterial({ color:uniformColor, roughness:0.22, metalness:0.12, emissive:uniformColor, emissiveIntensity:0.14 });
+  const skinMat = new THREE.MeshStandardMaterial({ color:skinTone, roughness:0.2, metalness:0.05 });
+  const jointMat = new THREE.MeshStandardMaterial({ color:skinTone, roughness:0.2, metalness:0.08 });
+
+  // bent legs: thigh runs forward from the hip, shin drops down to the floor
+  [-0.11,0.11].forEach(lx=>{
+    const legGrp = new THREE.Group();
+    legGrp.position.set(lx,0.40,0);
+    const hipJoint = new THREE.Mesh(new THREE.SphereGeometry(0.095,10,8), jointMat);
+    legGrp.add(hipJoint);
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.075,0.075,0.32,10), legMat);
+    thigh.rotation.x = Math.PI/2;
+    thigh.position.set(0,0,0.16);
+    thigh.castShadow = true;
+    legGrp.add(thigh);
+    const kneeJoint = new THREE.Mesh(new THREE.SphereGeometry(0.075,8,6), jointMat);
+    kneeJoint.position.set(0,0,0.32);
+    legGrp.add(kneeJoint);
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,0.4,10), legMat);
+    shin.position.set(0,-0.2,0.32);
+    shin.castShadow = true;
+    legGrp.add(shin);
+    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.095,8,6), uniformMat);
+    foot.scale.set(1,0.6,1.3);
+    foot.position.set(0,-0.4,0.36);
+    legGrp.add(foot);
+    grp.add(legGrp);
+  });
+
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.19,0.34,12), uniformMat);
+  torso.position.set(0,0.92,0);
+  torso.castShadow = true;
+  grp.add(torso);
+  const hips = new THREE.Mesh(new THREE.SphereGeometry(0.19,12,8), uniformMat);
+  hips.position.set(0,0.75,0);
+  grp.add(hips);
+  const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.22,12,10), uniformMat);
+  shoulders.position.set(0,1.1,0);
+  grp.add(shoulders);
+
+  // arms bent forward slightly, resting toward a keyboard
+  const armGeo = new THREE.CylinderGeometry(0.065,0.065,0.32,8);
+  [-0.27,0.27].forEach(ax=>{
+    const shoulderJoint = new THREE.Mesh(new THREE.SphereGeometry(0.08,8,6), jointMat);
+    shoulderJoint.position.set(ax,1.08,0);
+    grp.add(shoulderJoint);
+    const arm = new THREE.Mesh(armGeo, uniformMat);
+    arm.position.set(ax,0.94,0.1);
+    arm.rotation.x = -0.9;
+    arm.rotation.z = ax<0 ? 0.1 : -0.1;
+    arm.castShadow = true;
+    grp.add(arm);
+    const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.06,8,6), jointMat);
+    elbowJoint.position.set(ax,0.98,0.24);
+    grp.add(elbowJoint);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.075,10,8), skinMat);
+    hand.position.set(ax,0.86,0.34);
+    grp.add(hand);
+  });
+
+  const headGrp = new THREE.Group();
+  headGrp.position.set(0,1.36,0);
+  const neckJoint = new THREE.Mesh(new THREE.SphereGeometry(0.075,8,6), jointMat);
+  neckJoint.position.y = -0.13;
+  headGrp.add(neckJoint);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.255,20,16), skinMat);
+  head.castShadow = true;
+  headGrp.add(head);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.27,16,12,0,Math.PI*2,0,Math.PI/1.7), new THREE.MeshStandardMaterial({ color:0x1c1410, roughness:0.18, metalness:0.15 }));
+  hair.position.y = 0.03;
+  headGrp.add(hair);
+  const eyeMat = new THREE.MeshStandardMaterial({ color:0x1a1410, roughness:0.15, metalness:0.2 });
+  const eyeHighlightMat = new THREE.MeshStandardMaterial({ color:0xffffff, roughness:0.1, emissive:0xffffff, emissiveIntensity:0.3 });
+  [-0.09,0.09].forEach(ex=>{
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.038,10,8), eyeMat);
+    eye.position.set(ex,0.01,0.235);
+    headGrp.add(eye);
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.012,6,6), eyeHighlightMat);
+    glint.position.set(ex+0.012,0.03,0.255);
+    headGrp.add(glint);
+  });
+  const cheekMat = new THREE.MeshStandardMaterial({ color:0xff9aa8, roughness:0.4, transparent:true, opacity:0.55 });
+  [-0.16,0.16].forEach(cx=>{
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.045,8,6), cheekMat);
+    cheek.scale.set(1,0.7,0.4);
+    cheek.position.set(cx,-0.06,0.225);
+    headGrp.add(cheek);
+  });
+  const mouthMat = new THREE.MeshStandardMaterial({ color:0x8a4a45, roughness:0.3 });
+  const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.05,0.011,6,10,Math.PI), mouthMat);
+  mouth.rotation.z = Math.PI;
+  mouth.position.set(0,-0.09,0.225);
+  headGrp.add(mouth);
+  grp.add(headGrp);
+
+  const badge = new THREE.Mesh(new THREE.BoxGeometry(0.08,0.1,0.02), new THREE.MeshStandardMaterial({ color:0xffffff, emissive:uniformColor, emissiveIntensity:0.8 }));
+  badge.position.set(0.13,0.98,0.19);
+  grp.add(badge);
+
+  grp.position.set(x,0,z);
+  grp.rotation.y = rotY;
+  grp.scale.setScalar(0.62);
+  grp.userData.headGrp = headGrp;
+  grp.userData.baseY = 0;
+  grp.userData.phase = Math.random()*10;
+  grp.userData.turnPhase = Math.random()*10;
+  // seated: no patrol data, so the idle animation loop only applies a gentle
+  // breathing bob + head glance, never a walk-cycle
+  scene.add(grp);
+  idleFolks.push(grp);
+  return grp;
+}
+
+// ================= STANDALONE COMPUTER / PC PROP =================
+// A compact desk + tower + monitor + keyboard prop, for spots that need "a
+// computer" without the full lab-desk-and-chair footprint.
+function buildComputerProp(x,z,rotY,glowColor){
+  const grp = new THREE.Group();
+  const deskMat = new THREE.MeshStandardMaterial({ color:0x1a232b, roughness:0.6, metalness:0.3 });
+  const desk = new THREE.Mesh(new THREE.BoxGeometry(0.9,0.05,0.55), deskMat);
+  desk.position.y = 0.78;
+  desk.castShadow = true; desk.receiveShadow = true;
+  grp.add(desk);
+  [[-0.4,-0.22],[0.4,-0.22],[-0.4,0.22],[0.4,0.22]].forEach(p=>{
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05,0.78,0.05), new THREE.MeshStandardMaterial({ color:0x0c1620 }));
+    leg.position.set(p[0],0.39,p[1]);
+    grp.add(leg);
+  });
+
+  // ---- tower (desktop case) with a bit of front-panel detail ----
+  const towerMat = new THREE.MeshStandardMaterial({ color:0x0d151b, roughness:0.5, metalness:0.5 });
+  const tower = new THREE.Mesh(new THREE.BoxGeometry(0.18,0.42,0.4), towerMat);
+  tower.position.set(-0.32,0.21,0.02);
+  tower.castShadow = true;
+  grp.add(tower);
+  // power LED + button on the case face
+  const powerLed = new THREE.Mesh(new THREE.SphereGeometry(0.012,6,6), new THREE.MeshStandardMaterial({ color:glowColor, emissive:glowColor, emissiveIntensity:1.4 }));
+  powerLed.position.set(-0.32, 0.36, 0.23);
+  grp.add(powerLed);
+  const diskSlot = new THREE.Mesh(new THREE.BoxGeometry(0.1,0.015,0.005), new THREE.MeshStandardMaterial({ color:0x030608 }));
+  diskSlot.position.set(-0.32, 0.30, 0.221);
+  grp.add(diskSlot);
+  // a couple of thin vent lines lower on the case
+  for(let i=0;i<3;i++){
+    const vent = new THREE.Mesh(new THREE.BoxGeometry(0.12,0.006,0.005), new THREE.MeshStandardMaterial({ color:0x000000 }));
+    vent.position.set(-0.32, 0.12+i*0.03, 0.221);
+    grp.add(vent);
+  }
+
+  // ---- monitor: bezel frame with an inset glowing screen, like a real display ----
+  const monX = 0.05, monY = 1.08, monZ = -0.15;
+  const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.52,0.36,0.035), new THREE.MeshStandardMaterial({ color:0x0a1116, roughness:0.55, metalness:0.4 }));
+  bezel.position.set(monX, monY, monZ);
+  bezel.castShadow = true;
+  grp.add(bezel);
+  const monCodeTex = buildScrollingCodeTexture('#'+glowColor.toString(16).padStart(6,'0'));
+  const screenFace = new THREE.Mesh(
+    new THREE.BoxGeometry(0.44,0.28,0.01),
+    new THREE.MeshStandardMaterial({ map:monCodeTex.tex, color:0x04121a, emissive:glowColor, emissiveIntensity:0.7, roughness:0.25 })
+  );
+  screenFace.position.set(monX, monY, monZ + 0.021);
+  grp.add(screenFace);
+  codeScreens.push(monCodeTex);
+  // thin webcam nub along the top bezel edge, a small "real monitor" touch
+  const cam = new THREE.Mesh(new THREE.SphereGeometry(0.008,6,6), new THREE.MeshStandardMaterial({ color:0x000000 }));
+  cam.position.set(monX, monY+0.165, monZ+0.02);
+  grp.add(cam);
+
+  // ---- neck + weighted base instead of a single stand block ----
+  const monNeck = new THREE.Mesh(new THREE.BoxGeometry(0.04,0.16,0.03), new THREE.MeshStandardMaterial({ color:0x0c1620, roughness:0.5, metalness:0.5 }));
+  monNeck.position.set(monX, 0.86, monZ);
+  grp.add(monNeck);
+  const monBase = new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.1,0.02,16), new THREE.MeshStandardMaterial({ color:0x0c1620, roughness:0.5, metalness:0.5 }));
+  monBase.position.set(monX, 0.79, monZ);
+  grp.add(monBase);
+
+  const kbMat = new THREE.MeshStandardMaterial({ color:0x0c1620, roughness:0.6 });
+  const kb = new THREE.Mesh(new THREE.BoxGeometry(0.32,0.02,0.13), kbMat);
+  kb.position.set(0.05,0.805,0.12);
+  grp.add(kb);
+  const mouse = new THREE.Mesh(new THREE.BoxGeometry(0.07,0.025,0.1), kbMat);
+  mouse.position.set(0.28,0.805,0.14);
+  grp.add(mouse);
+  grp.position.set(x,0,z);
+  grp.rotation.y = rotY;
+  scene.add(grp);
+  return grp;
+}
+
+function buildServerRack(x,z,rotY,color){
+  const grp = new THREE.Group();
+
+  // main cabinet frame
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(1.1,2.8,0.9), metalMat);
+  cab.position.y = 1.4;
+  cab.castShadow = true;
+  cab.receiveShadow = true;
+  grp.add(cab);
+
+  // side rails (make it read as an open rack, not a plain box)
+  const railMat = new THREE.MeshStandardMaterial({ color:0x14202a, roughness:0.5, metalness:0.6 });
+  [-0.5,0.5].forEach(sx => {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06,2.8,0.9), railMat);
+    rail.position.set(sx,1.4,0);
+    grp.add(rail);
+  });
+
+  // stacked U-slots (server blades) with front face detail
+  const slotCount = 9;
+  for(let i=0;i<slotCount;i++){
+    const slot = new THREE.Mesh(new THREE.BoxGeometry(0.98,0.22,0.05), new THREE.MeshStandardMaterial({ color:0x0c1620, roughness:0.6, metalness:0.4 }));
+    slot.position.set(0, 0.22+i*0.28, 0.46);
+    grp.add(slot);
+    // small vents on each slot
+    for(let v=0;v<4;v++){
+      const vent = new THREE.Mesh(new THREE.BoxGeometry(0.12,0.02,0.01), new THREE.MeshStandardMaterial({ color:0x000000 }));
+      vent.position.set(-0.32+v*0.22, 0.22+i*0.28, 0.485);
+      grp.add(vent);
+    }
+    // status LED per slot (some blink)
+    const ledColor = Math.random() > 0.3 ? color : 0x2fd68a;
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.025,6,6), new THREE.MeshStandardMaterial({ color:ledColor, emissive:ledColor, emissiveIntensity:1 }));
+    led.position.set(0.4, 0.22+i*0.28, 0.49);
+    grp.add(led);
+    if(Math.random() > 0.4){
+      led.userData.blinkPhase = Math.random()*10;
+      led.userData.blinkSpeed = 2 + Math.random()*4;
+      led.userData.baseColor = ledColor;
+      blinkLEDs.push(led);
+    }
+  }
+
+  // top fan grill
+  const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.22,0.04,16), new THREE.MeshStandardMaterial({ color:0x05090c, roughness:0.4, metalness:0.7 }));
+  fan.position.set(0, 2.82, 0.2);
+  fan.rotation.x = Math.PI/2;
+  grp.add(fan);
+  const fanGlow = new THREE.Mesh(new THREE.RingGeometry(0.08,0.19,16), new THREE.MeshStandardMaterial({ color, emissive:color, emissiveIntensity:0.6, side:THREE.DoubleSide }));
+  fanGlow.position.set(0, 2.83, 0.2);
+  fanGlow.rotation.x = Math.PI/2;
+  grp.add(fanGlow);
+
+  grp.position.set(x,0,z);
+  grp.rotation.y = rotY;
+  scene.add(grp);
+  return grp;
+}
+
+// two facing rows of racks forming a server aisle, with a walkway down the middle
+const rackXs = [-16.5, -14.5, -12.5, -10.5, -8.5];
+rackXs.forEach(rx => {
+  buildServerRack(rx, -5.1, 0, CYAN);       // back row, facing into the aisle
+  buildServerRack(rx, 5.1, Math.PI, CYAN);  // front row, facing into the aisle
+});
+
+// overhead cable trays running the length of the server room, glowing faintly
+function buildCableTray(z){
+  const tray = new THREE.Mesh(new THREE.BoxGeometry(11, 0.08, 0.35), new THREE.MeshStandardMaterial({ color:0x0c1a22, roughness:0.6, metalness:0.5, emissive:CYAN, emissiveIntensity:0.12 }));
+  tray.position.set(-12.5, 5.55, z);
+  scene.add(tray);
+}
+buildCableTray(-4.6);
+buildCableTray(4.6);
+
+// hazard/entry stripe on the floor marking the server room boundary
+const stripeMat = new THREE.MeshStandardMaterial({ color:0xffb020, emissive:0xffb020, emissiveIntensity:0.5 });
+for(let i=0;i<10;i++){
+  const s = new THREE.Mesh(new THREE.BoxGeometry(0.35,0.01,0.9), stripeMat);
+  s.rotation.y = Math.PI/4;
+  s.position.set(-6.6, 0.01, -4.5 + i*1);
+  scene.add(s);
+}
+
+function buildScrollingCodeTexture(color){
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 96;
+  const ctx = c.getContext('2d');
+  const tex = new THREE.CanvasTexture(c);
+  const glyphs = '01#>/-{}IP.abcd';
+  function draw(offset){
+    ctx.fillStyle = '#04121a'; ctx.fillRect(0,0,128,96);
+    ctx.font = '9px Consolas'; ctx.fillStyle = color;
+    for(let row=0; row<12; row++){
+      let line = '';
+      for(let ch=0; ch<20; ch++){ line += glyphs[Math.floor(Math.random()*glyphs.length)]; }
+      ctx.fillText(line, 2, ((row*8)+offset%8)+8);
+    }
+    tex.needsUpdate = true;
+  }
+  draw(0);
+  return { tex, draw };
+}
+const codeScreens = [];
+function buildTerminal(x,z,rotY,color){
+  const grp = new THREE.Group();
+  const stand = new THREE.Mesh(new THREE.BoxGeometry(0.5,1.0,0.5), metalMat);
+  stand.position.y = 0.5;
+  stand.castShadow = true;
+  grp.add(stand);
+  const codeTex = buildScrollingCodeTexture('#'+color.toString(16).padStart(6,'0'));
+  const screen = new THREE.Mesh(new THREE.BoxGeometry(0.9,0.65,0.08), new THREE.MeshStandardMaterial({ map:codeTex.tex, color:0x04121a, emissive:color, emissiveIntensity:0.65, roughness:0.3 }));
+  screen.position.set(0,1.35,0);
+  screen.castShadow = true;
+  grp.add(screen);
+  codeScreens.push(codeTex);
+  // small keyboard + mouse prop for a lived-in "IT workstation" feel
+  const kbMat = new THREE.MeshStandardMaterial({ color:0x0c1620, roughness:0.6, metalness:0.3 });
+  const keyboard = new THREE.Mesh(new THREE.BoxGeometry(0.55,0.03,0.2), kbMat);
+  keyboard.position.set(0,1.02,0.32);
+  grp.add(keyboard);
+  const mouse = new THREE.Mesh(new THREE.BoxGeometry(0.08,0.03,0.12), kbMat);
+  mouse.position.set(0.32,1.02,0.32);
+  grp.add(mouse);
+  grp.position.set(x,0,z);
+  grp.rotation.y = rotY;
+  scene.add(grp);
+  return screen;
+}
+// -- OSI-model reference poster, mounted on the entrance wall of the server room --
+function buildOsiPoster(x,z,rotY){
+  const c = document.createElement('canvas');
+  c.width = 300; c.height = 420;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#0a1622'; ctx.fillRect(0,0,300,420);
+  ctx.strokeStyle = '#3ee0ff'; ctx.lineWidth = 4; ctx.strokeRect(6,6,288,408);
+  ctx.fillStyle = '#3ee0ff'; ctx.font = 'bold 22px Arial'; ctx.textAlign = 'center';
+  ctx.fillText('מודל OSI', 150, 38);
+  const layers = ['7 · יישום','6 · הצגה','5 · שיח','4 · תעבורה','3 · רשת','2 · קישור נתונים','1 · פיזית'];
+  const colors = ['#ffb020','#ffb020','#ffb020','#8fd9ec','#d926ff','#8fd9ec','#3ee0ff'];
+  layers.forEach((label,i)=>{
+    const y = 58 + i*49;
+    ctx.fillStyle = 'rgba(62,224,255,0.08)';
+    ctx.fillRect(24,y,252,38);
+    ctx.strokeStyle = colors[i]; ctx.lineWidth = 2; ctx.strokeRect(24,y,252,38);
+    ctx.fillStyle = '#e8f7ff'; ctx.font = '15px Arial'; ctx.textAlign = 'right';
+    ctx.fillText(label, 258, y+24);
+  });
+  const tex = new THREE.CanvasTexture(c);
+  const mat = new THREE.MeshStandardMaterial({ map:tex, roughness:0.6, emissive:0x0a1622, emissiveIntensity:0.3 });
+  const poster = new THREE.Mesh(new THREE.PlaneGeometry(1.7,2.4), mat);
+  poster.position.set(x,2.1,z);
+  poster.rotation.y = rotY;
+  scene.add(poster);
+}
+buildOsiPoster(X0+0.05, -2, Math.PI/2);
+
+const terminal1 = buildTerminal(-12,-1.5,0.3, CYAN);
+registerInteractable(terminal1, 'hint', { room:1 }, 'תחנת עבודה — המפתח לפתיחתה מוסתר איפשהו בחדר');
+
+// small organized bank of monitoring workstations facing the aisle, in a neat pair
+buildComputerProp(-11.5, -3.0, Math.PI/2, CYAN);
+buildComputerProp(-11.5, -1.0, Math.PI/2, CYAN);
+// technician patrolling the walkway between the two rack rows
+buildPerson(-15, 0, Math.PI/2, CYAN, 0xd6a373, [
+  { x:-15.5, z:0 }, { x:-9.2, z:0 }, { x:-9.2, z:-1.2 }, { x:-15.5, z:-1.2 }
+]);
+const icon1 = buildFloatIcon(-14.5, 3.2, -5.1, 'key');
+icon1.scale.set(0.75,0.75,0.75);
+registerInteractable(icon1, 'terminal', { room:1 }, 'מצאת את המפתח הנסתר! לחצו לפתיחת המשימה');
+const keyGlow1 = new THREE.PointLight(0xffd76a, 1.1, 5, 2); keyGlow1.position.set(-14.5, 3.2, -5.1); scene.add(keyGlow1);
+addGlowHalo(-14.5, 3.2, -5.1, 0xffd76a, 1.2);
+
+// server-room staff: a technician crouched near the terminal, and a colleague patrolling the rack aisle
+buildPerson(-13, -0.6, 0.5, CYAN, undefined, [
+  { x:-13.5, z:-2 }, { x:-10.5, z:-2 }, { x:-10.5, z:2 }, { x:-13.5, z:2 }
+]);
+buildPerson(-10.5, 3.4, Math.PI*0.85, 0x2fb8d9, undefined, [
+  { x:-13, z:1 }, { x:-11, z:1 }, { x:-11, z:-1 }, { x:-13, z:-1 }
+]);
+buildComputerProp(-16, 1.8, Math.PI/2, CYAN);
+
+
+
+function buildPatchPanel(x,z){
+  const grp = new THREE.Group();
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(2.2,1.0,0.15), metalMat);
+  panel.position.set(0,1.8,0);
+  panel.castShadow = true;
+  grp.add(panel);
+  for(let r=0;r<2;r++){
+    for(let c=0;c<12;c++){
+      const port = new THREE.Mesh(new THREE.BoxGeometry(0.12,0.1,0.05), new THREE.MeshStandardMaterial({ color:0x0a0a0a }));
+      port.position.set(-1+c*0.175, 2.05-r*0.25, 0.1);
+      grp.add(port);
+    }
+  }
+  grp.position.set(x,0,z);
+  scene.add(grp);
+}
+buildPatchPanel(0,-5.7);
+const terminal2 = buildTerminal(2,-1.5,-0.3, MAGENTA);
+registerInteractable(terminal2, 'hint', { room:2 }, 'תחנת עבודה — המפתח לפתיחתה מוסתר איפשהו בחדר');
+const icon2 = buildFloatIcon(4.2, 0.85, 4.6, 'locked');
+registerInteractable(icon2, 'terminal', { room:2 }, 'מצאת את המפתח הנסתר! לחצו לפתיחת המשימה');
+const keyGlow2 = new THREE.PointLight(0xffd76a, 0.7, 3.5, 2); keyGlow2.position.set(4.2, 0.82, 4.6); scene.add(keyGlow2);
+addGlowHalo(4.2, 0.85, 4.6, 0xffd76a, 0.9);
+
+// -- computer lab desks: rows of student stations facing into the room --
+function buildLabDesk(x,z,rotY,glowColor){
+  glowColor = glowColor || MAGENTA;
+  const grp = new THREE.Group();
+  const desk = new THREE.Mesh(new THREE.BoxGeometry(1.3,0.06,0.65), metalMat);
+  desk.position.y = 0.75;
+  desk.castShadow = true; desk.receiveShadow = true;
+  grp.add(desk);
+  [[-0.55,-0.25],[0.55,-0.25],[-0.55,0.25],[0.55,0.25]].forEach(p=>{
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06,0.75,0.06), new THREE.MeshStandardMaterial({ color:0x0c1620 }));
+    leg.position.set(p[0],0.375,p[1]);
+    grp.add(leg);
+  });
+  const monitor = new THREE.Mesh(new THREE.BoxGeometry(0.5,0.35,0.04), new THREE.MeshStandardMaterial({ color:0x04121a, emissive:glowColor, emissiveIntensity:0.55, roughness:0.3 }));
+  monitor.position.set(0, 1.06, -0.18);
+  grp.add(monitor);
+  const stand = new THREE.Mesh(new THREE.BoxGeometry(0.06,0.15,0.06), new THREE.MeshStandardMaterial({ color:0x0c1620 }));
+  stand.position.set(0, 0.855, -0.18);
+  grp.add(stand);
+  const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.4,0.06,0.4), new THREE.MeshStandardMaterial({ color:0x1a0e22 }));
+  chairSeat.position.set(0, 0.46, 0.55);
+  grp.add(chairSeat);
+  const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.4,0.45,0.05), new THREE.MeshStandardMaterial({ color:0x1a0e22 }));
+  chairBack.position.set(0, 0.7, 0.75);
+  grp.add(chairBack);
+  grp.position.set(x,0,z);
+  grp.rotation.y = rotY !== undefined ? rotY : Math.PI;
+  scene.add(grp);
+}
+[-4.2,-1.4,1.4,4.2].forEach(dx => buildLabDesk(dx, 4.6));
+// a couple of students actually seated at their stations, facing their monitors
+buildSeatedPerson(-4.2, 4.05, 0, MAGENTA, 0xc98f60);
+buildSeatedPerson(1.4, 4.05, 0, 0xd968ff, 0xe0b090);
+
+// second facing row of desks — turns the lab into an organized, fully-equipped
+// classroom layout (two neat rows facing each other across the aisle)
+[-4.2,-1.4,1.4,4.2].forEach(dx => buildLabDesk(dx, -3.2, 0));
+buildSeatedPerson(-1.4, -2.65, Math.PI, 0x5eeaba, 0xd6a373);
+// lab assistant strolling the aisle between the two rows, checking on stations
+buildPerson(-4.2, 0.6, 0, MAGENTA, 0xc98f60, [
+  { x:-4.2, z:0.6 }, { x:4.2, z:0.6 }, { x:4.2, z:1.6 }, { x:-4.2, z:1.6 }
+]);
+
+// whiteboard on the far wall of the computer lab
+const whiteboard = new THREE.Mesh(new THREE.BoxGeometry(3.2,1.4,0.06), new THREE.MeshStandardMaterial({ color:0xdedbe6, roughness:0.5, emissive:0x2a2a33, emissiveIntensity:0.08 }));
+whiteboard.position.set(0, 2.2, 5.93);
+whiteboard.rotation.y = Math.PI;
+scene.add(whiteboard);
+const whiteboardFrame = new THREE.Mesh(new THREE.BoxGeometry(3.36,1.56,0.03), new THREE.MeshStandardMaterial({ color:0x1a0e22 }));
+whiteboardFrame.position.set(0, 2.2, 5.96);
+scene.add(whiteboardFrame);
+
+function buildMonitorWall(x,z,color){
+  for(let i=0;i<3;i++){
+    const mon = new THREE.Mesh(new THREE.BoxGeometry(1.1,0.7,0.08), new THREE.MeshStandardMaterial({ color:0x04121a, emissive:color, emissiveIntensity:0.6 }));
+    mon.position.set(x, 2.2, z - 1.3 + i*1.3);
+    mon.rotation.y = Math.PI/2;
+    scene.add(mon);
+  }
+}
+buildMonitorWall(-17.6, 3, AMBER);
+buildMonitorWall(17.6, 3, AMBER);
+const terminal3 = buildTerminal(14,-1.5,0.3, AMBER);
+registerInteractable(terminal3, 'hint', { room:3 }, 'תחנת עבודה — המפתח לפתיחתה מוסתר איפשהו בחדר');
+const icon3 = buildFloatIcon(15.8, 0.85, 3.4, 'locked');
+registerInteractable(icon3, 'terminal', { room:3 }, 'מצאת את המפתח הנסתר! לחצו לפתיחת המשימה');
+const keyGlow3 = new THREE.PointLight(0xffd76a, 0.7, 3.5, 2); keyGlow3.position.set(15.8, 0.82, 3.4); scene.add(keyGlow3);
+addGlowHalo(15.8, 0.85, 3.4, 0xffd76a, 0.9);
+
+// NOC operator watching the monitor wall
+buildPerson(11.5, -0.4, -0.6, AMBER, 0xd6a373, [
+  { x:10.5, z:-2 }, { x:13.5, z:-2 }, { x:13.5, z:2 }, { x:10.5, z:2 }
+]);
+buildComputerProp(15.8, 3.4, Math.PI, AMBER);
+// extra monitoring stations, so the NOC reads as a fully staffed control room
+buildComputerProp(8.4, -4.3, 0, AMBER);
+buildComputerProp(10.8, -4.3, 0, AMBER);
+buildComputerProp(13.2, -4.3, 0, AMBER);
+buildPerson(8.4, -3.6, Math.PI*0.15, 0xffcf6a, 0xc98f60, [
+  { x:9, z:-1 }, { x:11, z:-1 }, { x:11, z:1.5 }, { x:9, z:1.5 }
+]);
+// shift lead doing rounds along the monitoring bank
+buildPerson(11, 1.6, 0, 0x2fb8d9, 0xd6a373, [
+  { x:7.5, z:1.6 }, { x:16.2, z:1.6 }, { x:16.2, z:0.4 }, { x:7.5, z:0.4 }
+]);
+
+// ================= ROOM 4 DECOR — SECURITY / FIREWALL OPS ZONE =================
+// a row of staffed computer stations lining the walls — analysts seated at their
+// monitors instead of unmanned equipment boxes
+const room4StationSpecs = [
+  { x:20.5, z:-5.1, rotY:0,        uniform:GREEN,     skin:0xc98f60 },
+  { x:23.5, z:-5.1, rotY:0,        uniform:0x5eeaba,  skin:0xd6a373 },
+  { x:26.5, z:-5.1, rotY:0,        uniform:0x2fb8d9,  skin:0xe0b090 },
+  { x:20.5, z:5.1,  rotY:Math.PI,  uniform:GREEN,     skin:0xd6a373 },
+  { x:23.5, z:5.1,  rotY:Math.PI,  uniform:0x5eeaba,  skin:0xc98f60 },
+  { x:26.5, z:5.1,  rotY:Math.PI,  uniform:0x2fb8d9,  skin:0xe0b090 }
+];
+room4StationSpecs.forEach(s => {
+  buildLabDesk(s.x, s.z, s.rotY, GREEN);
+  const seatZ = s.rotY === 0 ? s.z + 0.55 : s.z - 0.55;
+  const seatRotY = s.rotY === 0 ? Math.PI : 0;
+  buildSeatedPerson(s.x, seatZ, seatRotY, s.uniform, s.skin);
+});
+
+buildMonitorWall(29.6, 3, GREEN);
+const terminal4 = buildTerminal(26,-1.5,0.3, GREEN);
+registerInteractable(terminal4, 'hint', { room:4 }, 'תחנת עבודה — המפתח לפתיחתה מוסתר איפשהו בחדר');
+const icon4 = buildFloatIcon(20.5, 0.85, -1.2, 'locked');
+registerInteractable(icon4, 'terminal', { room:4 }, 'מצאת את המפתח הנסתר! לחצו לפתיחת המשימה');
+const keyGlow4 = new THREE.PointLight(0xffd76a, 0.7, 3.5, 2); keyGlow4.position.set(20.5, 0.82, -1.2); scene.add(keyGlow4);
+addGlowHalo(20.5, 0.85, -1.2, 0xffd76a, 0.9);
+
+// security analyst on duty, plus a spare workstation
+buildPerson(23.5, -0.4, -0.6, GREEN, 0xc98f60, [
+  { x:22.5, z:-2 }, { x:25.5, z:-2 }, { x:25.5, z:2 }, { x:22.5, z:2 }
+]);
+buildComputerProp(27.8, 3.4, Math.PI, GREEN);
+buildPerson(27.8, 3.0, 0, 0x5eeaba, 0xd6a373);
+// an organized pair of extra consoles, and a guard patrolling the firewall aisle
+buildComputerProp(20.5, -3.2, Math.PI/2, GREEN);
+buildPerson(20.9, -3.2, -Math.PI/2, GREEN, 0xc98f60);
+buildComputerProp(20.5, -1.2, Math.PI/2, GREEN);
+buildPerson(20.9, -1.2, -Math.PI/2, 0x2fb8d9, 0xe0b090);
+buildPerson(21, 1, Math.PI/2, 0x5eeaba, 0xd6a373, [
+  { x:19.3, z:1 }, { x:28.5, z:1 }, { x:28.5, z:-1.5 }, { x:19.3, z:-1.5 }
+]);
+
+// ================= ROOM 5 DECOR — APPLICATION / WEB SERVICES ZONE =================
+// a final, calmer "front office" zone themed around the web application itself —
+// browser-style monitor wall, a support desk, and the exit just beyond it
+buildMonitorWall(41.6, 3, VIOLET);
+const terminal5 = buildTerminal(38,-1.5,0.3, VIOLET);
+registerInteractable(terminal5, 'hint', { room:5 }, 'תחנת עבודה — המפתח לפתיחתה מוסתר איפשהו בחדר');
+const icon5 = buildFloatIcon(32.5, 0.85, -1.2, 'locked');
+registerInteractable(icon5, 'terminal', { room:5 }, 'מצאת את המפתח הנסתר! לחצו לפתיחת המשימה');
+const keyGlow5 = new THREE.PointLight(0xffd76a, 0.7, 3.5, 2); keyGlow5.position.set(32.5, 0.82, -1.2); scene.add(keyGlow5);
+addGlowHalo(32.5, 0.85, -1.2, 0xffd76a, 0.9);
+
+// support-desk staff watching the browser/monitor wall, plus spare consoles
+buildPerson(35.5, -0.4, -0.6, VIOLET, 0xc98f60, [
+  { x:34.5, z:-2 }, { x:37.5, z:-2 }, { x:37.5, z:2 }, { x:34.5, z:2 }
+]);
+buildComputerProp(39.8, 3.4, Math.PI, VIOLET);
+buildComputerProp(32.5, -3.2, Math.PI/2, VIOLET);
+buildComputerProp(32.5, -1.2, Math.PI/2, VIOLET);
+buildPerson(33, 1, Math.PI/2, 0x5eeaba, 0xd6a373, [
+  { x:31.3, z:1 }, { x:40.5, z:1 }, { x:40.5, z:-1.5 }, { x:31.3, z:-1.5 }
+]);
+
+const exitDoor = (function(){
+  const doorSlab = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.2, DOOR_HALF*2-0.1), doorLockedMat);
+  doorSlab.position.set(41.85, 1.6, 0);
+  doorSlab.castShadow = true;
+  scene.add(doorSlab);
+  const indicator = new THREE.Mesh(new THREE.BoxGeometry(0.1,0.15,DOOR_HALF*1.6), new THREE.MeshStandardMaterial({ color:0xd92650, emissive:0xd92650, emissiveIntensity:1 }));
+  indicator.position.set(41.85, 3.35, 0);
+  scene.add(indicator);
+  return { xPos:41.85, doorSlab, indicator, open:false };
+})();
+addGlowHalo(41.85, 1.8, 0, 0x2fd68a, 1.1);
+registerInteractable(exitDoor.doorSlab, 'exit', {}, 'דלת היציאה — נדרש קוד יציאה כדי לפתוח ולסיים את המשימה');
+
+// ================= STATE =================
+let currentUnlockedRoom = 1;
+let room1Solved=false, room2Solved=false, room3Solved=false, room4Solved=false, room5Solved=false;
+const collectedCode = [];
+function addCodeDigit(d){
+  collectedCode.push(d);
+  const el = document.getElementById('codeDisplay');
+  if(el) el.textContent = 'קוד: ' + collectedCode.join(' → ');
+}
+
+const OSI_LAYER = { 1:'שכבה 1 · פיזית', 2:'שכבה 2 · קישור נתונים (MAC)', 3:'שכבה 3 · רשת (IP)', 4:'שכבה 4 · תעבורה (פורטים)', 5:'שכבה 7 · יישום (DNS/URL)' };
+const OSI_NUM = { 1:1, 2:2, 3:3, 4:4, 5:7 };
+
+// ================= GEM TUTOR (state must exist before updateHUD runs) =================
+// GEM נותן טיפ מכוון-חשיבה (לא את התשובה עצמה) לפי החדר הנוכחי בהתקדמות השחקן.
+const gemTips = {
+  intro: 'היי, אני GEM 💎 — החונך הנוצץ שלך למשימת הרשת. בכל חדר יש תקלה שקשורה לשכבה אחרת במודל OSI. אם תיתקע, פשוט תלחץ על מקש G (גם בזמן משחק, בלי לצאת ממנו) ואני אכוון אותך לכיוון החשיבה הנכון (בלי לספר את התשובה!).',
+  1: 'חדר 1 הוא שכבה פיזית. תשאל את עצמך: לפני שבודקים כל הגדרה תוכנתית, מה הדבר הכי בסיסי שמחבר פיזית בין שני קצוות?',
+  2: 'חדר 2 עוסק בשכבת הקישור. חבילה שחוזרת שוב ושוב באותו מסלול, בלי סוף, מזכירה משהו... מה נקרא "מעגל" ברשת מתגים, ואיזה פרוטוקול נועד למנוע אותו?',
+  3: 'חדר 3: התקשורת הפנימית מושלמת אך שום דבר לא יוצא החוצה. שים לב להבדל בין "לדבר בתוך הרשת שלי" לבין "לצאת לרשת אחרת" — מי אחראי על המעבר הזה?',
+  4: 'חדר 4: אותו שרת בדיוק מגיב לחלוטין, אבל שירות ספציפי נחסם. חשוב מה מייחד כל שירות ברמת המספרים — לא ה-IP, אלא המספר שאחריו.',
+  5: 'חדר 5: IP עובד מושלם, שם לא עובד בכלל. מה בדיוק "מתרגם" בין שם שקריא לבני אדם לבין הכתובת המספרית שהמחשב צריך?',
+  done: 'כל הכבוד, פתרת את כל חמשת החדרים! 💎 עכשיו רק צריך להרכיב את הקוד לפי סדר הפתרון ולהזין אותו בדלת היציאה.'
+};
+
+// הודעות מחמאה דינאמיות שמופיעות אוטומטית ברגע שנפתרת שאלה נכון, ומתייחסות לתשובה הספציפית
+const gemPraise = {
+  1: 'כל הכבוד! 💎 בדיוק ככה חושב טכנאי טוב — קודם בודקים את השכבה הפיזית הכי בסיסית לפני שרצים להגדרות תוכנה. חדר 2 מחכה לך.',
+  2: 'מעולה! 💎 זיהית מעגל ברשת והפתרון הנכון (STP) בול בול. זה בדיוק סוג החשיבה שמונעת קריסות רשת אמיתיות. קדימה לחדר 3.',
+  3: 'יפה מאוד! 💎 הבנת את ההבדל בין תעבורה מקומית לתעבורה שיוצאת דרך ה-Gateway — זו בדיוק הנקודה שהרבה טכנאים מתבלבלים בה. חדר 4 בפתח.',
+  4: 'כל הכבוד! 💎 הבחנת בדיוק בין כתובת IP לפורט ספציפי שנחסם בחומת האש — הבחנה שהיא לב-לבה של פתרון תקלות רשת. חדר 5, האחרון, מחכה.',
+  5: 'וואו, סיימת את כל חמשת החדרים! 💎 הבנת בדיוק את תפקיד ה-DNS בתרגום שמות לכתובות — זו ידיעה שממש חשובה. עכשיו רק להרכיב את הקוד ולצאת מהמשימה!'
+};
+let gemPraiseTimer = null;
+function gemCelebrate(roomNum){
+  const msg = gemPraise[roomNum];
+  if(!msg) return;
+  clearTimeout(gemPraiseTimer);
+  setGemText(msg);
+  const b = document.getElementById('gemBubble');
+  const btn = document.getElementById('gemBtn');
+  b.classList.add('show');
+  btn.classList.remove('hasTip');
+  gemLastRoomShown = currentUnlockedRoom;
+  // הבועה נסגרת לבד אחרי כמה שניות כדי לא להפריע להמשך המשחק
+  gemPraiseTimer = setTimeout(() => { b.classList.remove('show'); }, 6500);
+}
+let gemLastRoomShown = 0;
+function setGemText(msg){
+  const t = document.getElementById('gemText');
+  if(t) t.textContent = msg;
+}
+window.toggleGemBubble = function(force){
+  const b = document.getElementById('gemBubble');
+  const btn = document.getElementById('gemBtn');
+  const show = (typeof force === 'boolean') ? force : !b.classList.contains('show');
+  if(show){
+    setGemText(room5Solved ? gemTips.done : (gemTips[currentUnlockedRoom] || gemTips.intro));
+    b.classList.add('show');
+    btn.classList.remove('hasTip');
+    gemLastRoomShown = currentUnlockedRoom;
+  } else {
+    b.classList.remove('show');
+  }
+};
+function updateGemForProgress(){
+  // כאשר נפתח חדר חדש, GEM "מבזיק" רמז זמינות חדש בכפתור בלי לפתוח את הבועה בכפייה
+  if(currentUnlockedRoom !== gemLastRoomShown){
+    const btn = document.getElementById('gemBtn');
+    if(btn) btn.classList.add('hasTip');
+  }
+}
+let gemIntroShown = false;
+function showGemIntroOnce(){
+  if(gemIntroShown) return;
+  gemIntroShown = true;
+  setTimeout(()=>{ setGemText(gemTips.intro); document.getElementById('gemBubble').classList.add('show'); gemLastRoomShown = currentUnlockedRoom; }, 1500);
+}
+
+function updateHUD(){
+  const rp = document.getElementById('roomProgress');
+  rp.innerHTML = '';
+  for(let i=1;i<=5;i++){
+    const d = document.createElement('div');
+    let cls = 'rp-dot';
+    if(i < currentUnlockedRoom || (i===5 && room5Solved)) cls += ' done';
+    else if(i === currentUnlockedRoom) cls += ' active';
+    d.className = cls;
+    d.title = OSI_LAYER[i];
+    d.textContent = OSI_NUM[i];
+    rp.appendChild(d);
+  }
+  const obj = document.getElementById('objective');
+  if(room5Solved){ obj.textContent = 'פתרת הכל! גשו לדלת הבהירה בקצה החדר והזינו את קוד היציאה שגיליתם'; }
+  else if(currentUnlockedRoom===1) obj.textContent = 'תחנה 1 — ' + OSI_LAYER[1] + ': חפשו את המפתח הנוצץ המוסתר בחדר ולחצו עליו';
+  else if(currentUnlockedRoom===2) obj.textContent = 'תחנה 2 — ' + OSI_LAYER[2] + ': חפשו את המפתח הנוצץ המוסתר בחדר ולחצו עליו';
+  else if(currentUnlockedRoom===3) obj.textContent = 'תחנה 3 — ' + OSI_LAYER[3] + ': חפשו את המפתח הנוצץ המוסתר בחדר ולחצו עליו';
+  else if(currentUnlockedRoom===4) obj.textContent = 'תחנה 4 — ' + OSI_LAYER[4] + ': חפשו את המפתח הנוצץ המוסתר בחדר ולחצו עליו';
+  else if(currentUnlockedRoom===5) obj.textContent = 'תחנה 5 — ' + OSI_LAYER[5] + ': חפשו את המפתח הנוצץ המוסתר בחדר ולחצו עליו';
+
+  // sync the floating key/lock/check icons above each terminal with progress
+  if(typeof icon1 !== 'undefined') setIconState(icon1, room1Solved ? 'done' : 'key');
+  if(typeof icon2 !== 'undefined') setIconState(icon2, room2Solved ? 'done' : (currentUnlockedRoom>=2 ? 'key' : 'locked'));
+  if(typeof icon3 !== 'undefined') setIconState(icon3, room3Solved ? 'done' : (currentUnlockedRoom>=3 ? 'key' : 'locked'));
+  if(typeof icon4 !== 'undefined') setIconState(icon4, room4Solved ? 'done' : (currentUnlockedRoom>=4 ? 'key' : 'locked'));
+  if(typeof icon5 !== 'undefined') setIconState(icon5, room5Solved ? 'done' : (currentUnlockedRoom>=5 ? 'key' : 'locked'));
+  updateGemForProgress();
+}
+updateHUD();
+
+// ================= MODAL HELPERS =================
+const modal = document.getElementById('modal');
+const panelContent = document.getElementById('panelContent');
+function showPanel(html){
+  panelContent.innerHTML = html;
+  modal.classList.add('show');
+  document.exitPointerLock();
+}
+function closePanel(){
+  modal.classList.remove('show');
+  renderer.domElement.requestPointerLock();
+}
+window.closePanel = closePanel;
+window.toggleHint = function(id){ document.getElementById(id).classList.toggle('show'); };
+
+function setupOptions(containerId, feedbackId, correctMsg, wrongMsg, onCorrect){
+  const container = document.getElementById(containerId);
+  const opts = container.querySelectorAll('.opt');
+  opts.forEach(opt => {
+    opt.addEventListener('click', () => {
+      if(container.dataset.answered) return;
+      const fb = document.getElementById(feedbackId);
+      if(opt.dataset.correct === 'true'){
+        container.dataset.answered = 'true';
+        opts.forEach(o => { o.classList.add('disabled'); o.classList.remove('wrong'); });
+        opt.classList.add('correct');
+        fb.textContent = correctMsg; fb.className = 'fb ok';
+        onCorrect();
+      } else {
+        opt.classList.add('wrong');
+        // כל תשובה שגויה מקבלת משוב GEM ממוקד משלה (data-fb על האפשרות עצמה);
+        // אם אין משוב ייעודי לאפשרות הספציפית, נופלים חזרה למשוב הכללי של החדר
+        fb.textContent = opt.dataset.fb || wrongMsg; fb.className = 'fb bad';
+        // ההדגשה האדומה מוסרת אחרי רגע כדי שלא ניתן יהיה לפסול אפשרויות
+        // אחת-אחת ולהגיע לתשובה הנכונה בשיטת אלימינציה ויזואלית
+        setTimeout(() => { opt.classList.remove('wrong'); }, 900);
+      }
+    });
+  });
+}
+
+// ---------- ROOM 1 PANEL — Layer 1: Physical Layer ----------
+function openRoom1Panel(){
+  showPanel(`
+    <h2>🔑 חדר 1 — "חושך בארון התקשורת" (Physical Layer)</h2>
+    <div class="subt">תרחיש: שרת המידע הראשי מנותק לחלוטין מהעולם הפיזי</div>
+    <p>שעון העצר החל לפעול. חדר המצב של הארגון משותק לחלוטין — מנכ"ל החברה מנסה לשלוח דיווח חירום דחוף למשקיעים בחו"ל, אך אף מחשב במשרדי ההנהלה לא מצליח לצאת לרשת. אתה נכנס בריצה לארון התקשורת המרכזי. באחד המתגים המרכזיים, הפורט שאמור לחבר את שרת המידע הראשי חשוך לחלוטין — אין שום נורית ירוקה או כתומה מהבהבת (Link Light), לא בצד המתג ולא בכרטיס הרשת של השרת עצמו.</p>
+    <div class="qtitle">אין שום סימן חשמלי או אופטי משני צדי החיבור — מהי הפעולה הפיזית הדחופה ביותר כדי להחזיר את נורית ה-Link לחיים?</div>
+    <div class="opts" id="r1-opts">
+      <div class="opt" data-correct="false" data-fb="💎 GEM: הגדרת IP שייכת כבר לשכבה גבוהה יותר. כאן אין שום אות חשמלי או אופטי בכלל — עדיין לא הגענו לשלב שבו כתובות משחקות תפקיד. נסה לחשוב על הדבר הכי בסיסי שמחבר פיזית בין שני קצוות.">א. להגדיר מחדש את כתובת ה-IP של השרת</div>
+      <div class="opt" data-correct="true">ב. לחבר מחדש או להחליף את כבל הרשת (Patch Cord) שבין השרת למתג</div>
+      <div class="opt" data-correct="false" data-fb="💎 GEM: VLAN היא הגדרה לוגית בתוך המתג עצמו. אבל כאן אין בכלל נורית Link — זה מצביע על בעיה בקצה הפיזי ממש, עוד לפני שמגיעים להגדרות בתוך המתג.">ג. לשנות את הגדרת ה-VLAN על הפורט במתג</div>
+      <div class="opt" data-correct="false" data-fb="💎 GEM: DNS שייך לשכבת היישום, הרבה מעל הבעיה שיש כאן. כשאין שום אות פיזי בכלל, כדאי לחפש את התקלה הרבה יותר קרוב לחוט עצמו.">ד. להפעיל מחדש את שירות ה-DNS הארגוני</div>
+    </div>
+    <button class="hintBtn" onclick="toggleHint('r1-hint')">רמז</button>
+    <div class="hint" id="r1-hint">כשאין אות משני צדי החיבור כלל, שווה קודם לבדוק את הקטע הפיזי הכי בסיסי שמחבר בין השני רכיבים — עוד לפני שבודקים כל הגדרה תוכנתית.</div>
+    <div class="fb" id="r1-feedback"></div>
+    <div class="closeBtn" onclick="closePanel()">סגירה</div>
+  `);
+  setupOptions('r1-opts', 'r1-feedback', 'נכון! חיבור/החלפת כבל הרשת הפגום בין השרת למתג — קוד חדר 1: 2. הדלת נפתחת...', 'לא מדויק. אין שום נורית Link משני צדי החיבור — זה מצביע על תקלה בקטע הפיזי עצמו, לא בהגדרה תוכנתית כלשהי.', () => {
+    room1Solved = true;
+    currentUnlockedRoom = 2;
+    addCodeDigit(2);
+    updateHUD();
+    openDoor(door1);
+    gemCelebrate(1);
+    setTimeout(closePanel, 1100);
+  });
+}
+
+// ---------- ROOM 2 PANEL — Layer 2: Data Link Layer ----------
+function openRoom2Panel(){
+  showPanel(`
+    <h2>🔑 חדר 2 — "מתקפת הלולאה המסתורית" (Data Link Layer)</h2>
+    <div class="subt">תרחיש: כל נוריות המתגים מהבהבות בטירוף בקצב אחיד ומבוהל</div>
+    <p>הקוד הקודם עבד והדלת נפתחה, אבל הסיוט של הארגון רק התחיל. כל נוריות הלד על מתגי הרשת במחלקות השונות החלו להבהב בטירוף ובקצב אחיד — קצב שמסמן דבר אחד בלבד. מישהו חיבר בטעות כבל רשת בצורה מעגלית בתוך אחת המחלקות, והרשת הארגונית מוצפת כעת במיליוני חבילות מידע זהות שמשתקות את המעבדים של הציוד, עד ששני מחלקות שלמות נותקו כליל מהרשת.</p>
+    <div class="qtitle">חבילות זהות מסתובבות שוב ושוב ברשת ומשתקות את המתגים — איזה מנגנון שכבה 2 אמור למנוע בדיוק תרחיש כזה, ולמה הוא כרגע לא עוצר את זה?</div>
+    <div class="opts" id="r2-opts">
+      <div class="opt" data-correct="false" data-fb="💎 GEM: בעיית Gateway גורמת בדרך כלל לחוסר גישה החוצה מהרשת המקומית — לא להצפה של חבילות זהות שחוזרות שוב ושוב. חשוב על מנגנון שמטפל בדיוק בלולאות בתוך הרשת המקומית.">א. יש להגדיר מחדש את כתובת ה-Gateway בכל המחלקות</div>
+      <div class="opt" data-correct="true">ב. יש להפעיל ולהגדיר כראוי את STP (Spanning Tree Protocol), כדי לחסום לוגית את הפורט שיוצר את הלולאה</div>
+      <div class="opt" data-correct="false" data-fb="💎 GEM: טבלת DNS עוסקת בתרגום שמות לכתובות, ולזה אין קשר להצפה של חבילות חוזרות. נסה לחשוב מה קורה כשמסלול ברשת 'נסגר על עצמו'.">ג. יש לעדכן את טבלת ה-DNS הפנימית</div>
+      <div class="opt" data-correct="false" data-fb="💎 GEM: הכבלים עצמם כנראה תקינים לגמרי — הבעיה כאן היא לוגית ולא פיזית. יש פרוטוקול שנועד למנוע בדיוק לולאות כאלה ברשת מתגים.">ד. יש להחליף את כל כבלי הרשת במחלקה</div>
+    </div>
+    <button class="hintBtn" onclick="toggleHint('r2-hint')">רמז</button>
+    <div class="hint" id="r2-hint">חבילת מידע שממשיכה לחזור על עצמה שוב ושוב בין אותם מתגים מרמזת על מסלול שנסגר על עצמו. איזה פרוטוקול תפקידו למנוע בדיוק מסלולים סגורים כאלה ברשת מתגים?</div>
+    <div class="fb" id="r2-feedback"></div>
+    <div class="closeBtn" onclick="closePanel()">סגירה</div>
+  `);
+  setupOptions('r2-opts', 'r2-feedback', "נכון! STP חוסם לוגית את הפורט היוצר את הלולאה — קוד חדר 2: 5. הדלת נפתחת...", "לא מדויק. התופעה היא הצפה של חבילות זהות שחוזרות שוב ושוב — זה סימן להיווצרות לולאה ברשת, לא לתקלת כתובות או כבלים.", () => {
+    room2Solved = true;
+    currentUnlockedRoom = 3;
+    addCodeDigit(5);
+    updateHUD();
+    openDoor(door2);
+    gemCelebrate(2);
+    setTimeout(closePanel, 1100);
+  });
+}
+
+// ---------- ROOM 3 PANEL — Layer 3: Network Layer ----------
+function openRoom3Panel(){
+  showPanel(`
+    <h2>🔑 חדר 3 — "כלואים בתוך המחלקה" (Network Layer)</h2>
+    <div class="subt">תרחיש: תקשורת פנימית מושלמת, אך שום דבר לא יוצא מהרשת המקומית</div>
+    <p>הנוריות חזרו להבהב בקצב נורמלי — הצלחת לעצור את ההצפה! העובדים נושמים לרווחה: הם מצליחים לשלוח קבצים ביניהם בתוך הרשת הפנימית, ואפילו לבצע ping מוצלח למדפסת המשותפת. אבל אז מגיעה צעקה מחדר הישיבות — "אין אינטרנט, אי אפשר לצאת החוצה מהרשת של החברה!" המחשבים מנסים לשלוח מידע החוצה, אבל הוא נעצר באמצע הדרך: פקודת ping לכתובת מסוימת שמוגדרת בכל תחנה מחזירה "Request timed out", בעוד ping לכל כתובת אחרת בתוך אותה רשת מקומית מצליח ללא שום בעיה.</p>
+    <div class="qtitle">בתוך הרשת הכול מדבר בשקט מושלם, אבל שום חבילה לא עוזבת אותה — מה חסר בדיוק בהגדרות התחנות?</div>
+    <div class="opts" id="r3-opts">
+      <div class="opt" data-correct="true">א. הגדרת Gateway שגויה בתחנות, או שהראוטר/Gateway עצמו אינו מגיב</div>
+      <div class="opt" data-correct="false" data-fb="💎 GEM: אם הייתה בעיית DNS, גם ping לפי כתובת IP ישירה כלפי חוץ היה נכשל. כאן דווקא ping בתוך הרשת המקומית עובד מצוין — התקלה היא רק ביציאה החוצה.">ב. תקלת DNS פנימית</div>
+      <div class="opt" data-correct="false" data-fb="💎 GEM: VLAN שגוי היה פוגע כנראה גם בתקשורת הפנימית עצמה. כאן דווקא התקשורת הפנימית מושלמת — הבעיה מופיעה רק כשמנסים לצאת החוצה.">ג. VLAN שגוי המוגדר בסוויץ'</div>
+      <div class="opt" data-correct="false" data-fb="💎 GEM: יציאת רשת פיזית פגומה הייתה מונעת גם את התקשורת הפנימית. כאן הכול עובד מצוין בתוך הרשת — התקלה מתעוררת רק כשיוצאים ממנה.">ד. יציאת רשת פיזית פגומה בסוויץ'</div>
+    </div>
+    <button class="hintBtn" onclick="toggleHint('r3-hint')">רמז</button>
+    <div class="hint" id="r3-hint">חשבו על ההבדל בין תעבורה שנשארת בתוך אותה רשת מקומית לבין תעבורה שצריכה לעבור אל רשת אחרת לגמרי.</div>
+    <div class="fb" id="r3-feedback"></div>
+    <div class="closeBtn" onclick="closePanel()">סגירה</div>
+  `);
+  setupOptions('r3-opts', 'r3-feedback', 'נכון! Gateway לא תקין או אינו מגיב — קוד חדר 3: 8. הדלת נפתחת...', 'לא מדויק. התקשורת בתוך המשרד תקינה במלואה — נסו לחשוב מה קורה רק כשמידע צריך לעזוב את הרשת המקומית.', () => {
+    room3Solved = true;
+    currentUnlockedRoom = 4;
+    addCodeDigit(8);
+    updateHUD();
+    openDoor(door3);
+    gemCelebrate(3);
+    setTimeout(closePanel, 1100);
+  });
+}
+
+// ---------- ROOM 4 PANEL — Layer 4: Transport / Application ----------
+function openRoom4Panel(){
+  showPanel(`
+    <h2>🔑 חדר 4 — "חומת האש הנעולה" (Transport / Application)</h2>
+    <div class="subt">תרחיש: השרת מגיב לפינג, אך שירות ספציפי עליו חסום</div>
+    <p>השער נפתח וחבילות המידע זורמות החוצה, האינטרנט של החברה חזר לעבוד — אבל אז מתברר גודל הבעיה הבאה. שרת ה-CRM הרשמי של לקוחות הארגון חסום: נציגי השירות מנסים להיכנס למערכת, והדפדפן רק מסתובב ומציג שגיאת התחברות. אתה מריץ פקודת ping מהמסוף אל כתובת ה-IP של השרת — ויש תגובה מצוינת! גם גישה לניהול מרוחק של אותו שרת עובדת ללא בעיה. רק הגישה לאתר השירות עצמו נכשלת, ומנהל הרשת מאשר שהתקין לאחרונה כלל חדש בציוד האבטחה המרכזי של הארגון.</p>
+    <div class="qtitle">השרת מגיב מצוין ואפילו ניהול מרוחק אליו עובד — ובכל זאת שירות אחד ויחיד עליו נכשל. מה משתנה כשעוברים משירות אחד לשני על אותו שרת בדיוק?</div>
+    <div class="opts" id="r4-opts">
+      <div class="opt" data-correct="true">א. חומת האש חוסמת את יציאת השירות (הפורט) הספציפית של שרת האתר (למשל 80/443), בעוד יציאות אחרות באותו שרת פתוחות</div>
+      <div class="opt" data-correct="false" data-fb="💎 GEM: אם הייתה בעיית DNS, גם הגישה לניהול המרוחק של אותו שרת הייתה נכשלת. כאן דווקא שירות אחד ויחיד נכשל, לא כל הגישה לשרת.">ב. שרת ה-DNS הפנימי אינו פותר את שם האתר</div>
+      <div class="opt" data-correct="false" data-fb="💎 GEM: כרטיס רשת פגום היה מונע גם את הפינג וגם את הגישה לניהול מרוחק. כאן השרת מגיב מצוין — התקלה ממוקדת בשירות אחד בלבד.">ג. כרטיס רשת פגום בתחנות המשרד</div>
+      <div class="opt" data-correct="false" data-fb="💎 GEM: אם הכבל היה מנותק, השרת בכלל לא היה מגיב לפינג. כאן השרת חי וקיים לגמרי — התקלה ממוקדת הרבה יותר מזה.">ד. כבל רשת מנותק מהסוויץ' המרכזי</div>
+    </div>
+    <button class="hintBtn" onclick="toggleHint('r4-hint')">רמז</button>
+    <div class="hint" id="r4-hint">חשבו מה מייחד כל שירות על שרת אחד מהשירותים האחרים שרצים על אותו שרת בדיוק.</div>
+    <div class="fb" id="r4-feedback"></div>
+    <div class="closeBtn" onclick="closePanel()">סגירה</div>
+  `);
+  setupOptions('r4-opts', 'r4-feedback', 'נכון! חסימת יציאת שירות בחומת האש — קוד חדר 4: 9. הדלת נפתחת...', 'לא מדויק. ה-ping מצליח וגם שירותים אחרים על אותו שרת עובדים — נסו לחשוב מה יכול להבדיל בין שירות אחד לשני על אותו שרת בדיוק.', () => {
+    room4Solved = true;
+    currentUnlockedRoom = 5;
+    addCodeDigit(9);
+    updateHUD();
+    openDoor(door4);
+    gemCelebrate(4);
+    setTimeout(closePanel, 1100);
+  });
+}
+
+// ---------- ROOM 5 PANEL — Layer 7: Application Layer ----------
+function openRoom5Panel(){
+  showPanel(`
+    <h2>🔑 חדר 5 — "אבודים ללא מפה" (Application Layer)</h2>
+    <div class="subt">תרחיש: הפורטל נגיש רק דרך כתובת ה-IP, לא דרך שמו</div>
+    <p>זה החדר האחרון, הדקות אוזלות והנהלת הארגון מחכה לתוצאות. פתחת את הפורט בחומת האש, אבל עדיין יש תקלה מוזרה: כשמקלידים בדפדפן את שם פורטל החברה, המערכת מחזירה שגיאה שהאתר לא נמצא. מנגד, כשאתה מקליד במסוף את כתובת ה-IP הישירה של אותו שרת בדיוק, הפורטל נפתח בשנייה, כולל תוכן מלא ותעודת אבטחה תקינה. הרשת עובדת, הניתוב תקין — אבל מחשבי הארגון איבדו משהו אחר לגמרי.</p>
+    <div class="qtitle">הכתובת המספרית עובדת מצוין, השם המילולי לא עובד בכלל — איזו יכולת בדיוק אבדה למחשבי הארגון?</div>
+    <div class="opts" id="r5-opts">
+      <div class="opt" data-correct="false" data-fb="💎 GEM: אם התעודה הייתה פגה, גם הגישה לפי כתובת ה-IP הישירה הייתה נתקלת באזהרת אבטחה. כאן הגישה לפי IP עובדת מושלם כולל תעודה תקינה — התקלה קודמת לשלב הזה.">א. תעודת ה-SSL של האתר פגה</div>
+      <div class="opt" data-correct="true">ב. שרת ה-DNS שהתחנה משתמשת בו אינו פותר נכון את שם האתר (רשומה שגויה/פגה, או ששרת ה-DNS אינו מגיב) — כדאי לבדוק מול שרת DNS ציבורי חלופי</div>
+      <div class="opt" data-correct="false" data-fb="💎 GEM: אם הפורט 443 היה חסום בחומת האש, גם הגישה לפי כתובת IP ישירה הייתה נכשלת. כאן דווקא הגישה לפי IP מצליחה ללא שום בעיה.">ג. חומת אש חוסמת את יציאת 443 (HTTPS)</div>
+      <div class="opt" data-correct="false" data-fb="💎 GEM: אם ה-Load Balancer היה מקולקל, גם הגישה הישירה לפי IP הייתה נכשלת. כאן ה-IP עובד מושלם — התקלה קודמת לשלב שבו בכלל פונים לשרת.">ד. שרת ה-Load Balancer של האתר מקולקל</div>
+    </div>
+    <button class="hintBtn" onclick="toggleHint('r5-hint')">רמז</button>
+    <div class="hint" id="r5-hint">חשבו מה בדיוק קורה בין הרגע שמקלידים שם אתר לבין הרגע שהדפדפן פונה לכתובת המספרית שלו.</div>
+    <div class="fb" id="r5-feedback"></div>
+    <div class="closeBtn" onclick="closePanel()">סגירה</div>
+  `);
+  setupOptions('r5-opts', 'r5-feedback', 'נכון! שרת ה-DNS לא פותר את השם כראוי — כל חמש התקלות נפתרו! גשו לדלת היציאה בקצה החדר והזינו את הקוד שגיליתם כדי לסיים את המשימה.', "לא מדויק. הגישה לפי IP מצליחה במלואה — נסו לחשוב מה קורה בשלב שקודם לפנייה עצמה לשרת.", () => {
+    room5Solved = true;
+    addCodeDigit(0);
+    updateHUD();
+    gemCelebrate(5);
+    setTimeout(closePanel, 1400);
+  });
+}
+
+// ---------- EXIT DOOR — final code entry ----------
+function openExitCodePanel(){
+  showPanel(`
+    <h2>🚪 דלת היציאה — הזנת קוד סופי</h2>
+    <p>כדי לסיים את המשימה ולזכות בתעודת טכנאי מוסמך, הזן את קוד היציאה בן 5 הספרות שגילית לאורך חמשת החדרים (ספרה אחת מכל חדר, לפי סדר הפתרון).</p>
+    <div style="margin:10px 0;">
+      <input type="text" id="exitCodeInput" maxlength="5" placeholder="הקלד 5 ספרות" style="width:100%; box-sizing:border-box; padding:10px; border-radius:8px; border:1px solid #2a4a55; background:#04121a; color:#e8f7ff; font-size:16px; letter-spacing:4px; text-align:center;" />
+    </div>
+    <button class="hintBtn" onclick="submitExitCode()">אשר קוד ופתח דלת</button>
+    <div class="fb" id="exit-feedback"></div>
+    <div class="closeBtn" onclick="closePanel()">סגירה</div>
+  `);
+}
+window.submitExitCode = function(){
+  const input = document.getElementById('exitCodeInput');
+  const fb = document.getElementById('exit-feedback');
+  const entered = (input.value || '').trim();
+  const expected = collectedCode.join('');
+  if(!room5Solved){
+    fb.textContent = 'צריך לפתור קודם את כל חמשת חדרי הרשת לפני שיש קוד להזין.';
+    fb.className = 'fb bad';
+    return;
+  }
+  if(entered === expected){
+    fb.textContent = 'קוד נכון! הדלת נפתחת...';
+    fb.className = 'fb ok';
+    setTimeout(() => {
+      closePanel();
+      openDoor(exitDoor);
+      setTimeout(triggerVictory, 1200);
+    }, 900);
+  } else {
+    fb.textContent = 'קוד שגוי. בדוק שוב את הספרות שגילית בכל אחד מחמשת החדרים, לפי סדר הפתרון.';
+    fb.className = 'fb bad';
+  }
+};
+
+// automatically shows the victory screen once — used right after the exit
+// door finishes opening, so no extra click/interaction is required
+let victoryTriggered = false;
+function triggerVictory(){
+  if(victoryTriggered) return;
+  victoryTriggered = true;
+  if(pointerLocked) document.exitPointerLock();
+  const el = document.getElementById('victory');
+  el.classList.add('show');
+  launchConfetti();
+}
+
+// ================= INTERACTION HANDLER =================
+function handleInteract(mesh){
+  const type = mesh.userData.interactType;
+  const data = mesh.userData.interactData;
+  if(type === 'hint'){
+    showPanel('<h2>🖥️ תחנת עבודה</h2><p>המסך מציג נתוני אבחון, אבל כדי לפתוח את המשימה צריך קודם למצוא את <b style="color:#ffd76a;">המפתח הנוצץ</b> שמוסתר איפשהו בחדר הזה. הביטו סביב — למעלה, בפינות, מאחורי ציוד.</p><div class="closeBtn" onclick="closePanel()">סגירה</div>');
+  } else if(type === 'exit'){
+    if(room5Solved) openExitCodePanel();
+    else showPanel('<h2>🔒 הדלת נעולה</h2><p>צריך לפתור קודם את כל חמשת חדרי הרשת ולגלות את כל ספרות הקוד — רק אז ניתן להזין את הקוד כאן ולפתוח את הדלת.</p><div class="closeBtn" onclick="closePanel()">סגירה</div>');
+  } else if(type === 'terminal'){
+    if(data.room === 1) openRoom1Panel();
+    else if(data.room === 2){
+      if(currentUnlockedRoom >= 2) openRoom2Panel();
+      else showPanel('<h2>🔒 המפתח עוד לא זמין</h2><p>צריך לפתור קודם את תקלת ' + OSI_LAYER[1] + ' בתחנה הראשונה — רק אז המפתח כאן יאיר ויהיה ניתן ללחוץ עליו.</p><div class="closeBtn" onclick="closePanel()">סגירה</div>');
+    } else if(data.room === 3){
+      if(currentUnlockedRoom >= 3) openRoom3Panel();
+      else showPanel('<h2>🔒 המפתח עוד לא זמין</h2><p>צריך לפתור קודם את תקלת ' + OSI_LAYER[2] + ' בתחנה השנייה — רק אז המפתח כאן יאיר ויהיה ניתן ללחוץ עליו.</p><div class="closeBtn" onclick="closePanel()">סגירה</div>');
+    } else if(data.room === 4){
+      if(currentUnlockedRoom >= 4) openRoom4Panel();
+      else showPanel('<h2>🔒 המפתח עוד לא זמין</h2><p>צריך לפתור קודם את תקלת ' + OSI_LAYER[3] + ' בתחנה השלישית — רק אז המפתח כאן יאיר ויהיה ניתן ללחוץ עליו.</p><div class="closeBtn" onclick="closePanel()">סגירה</div>');
+    } else if(data.room === 5){
+      if(currentUnlockedRoom >= 5) openRoom5Panel();
+      else showPanel('<h2>🔒 המפתח עוד לא זמין</h2><p>צריך לפתור קודם את תקלת ' + OSI_LAYER[4] + ' בתחנה הרביעית — רק אז המפתח כאן יאיר ויהיה ניתן ללחוץ עליו.</p><div class="closeBtn" onclick="closePanel()">סגירה</div>');
+    }
+  }
+}
+
+window.renderCertificate = function(){
+  const name = document.getElementById('studentName').value.trim() || 'יעל';
+  document.getElementById('certName').textContent = name;
+  document.getElementById('certDate').textContent = new Date().toLocaleDateString('he-IL');
+  document.getElementById('certificate').style.display = 'block';
+};
+function launchConfetti(){
+  const colors = ['#3ee0ff','#d926ff','#ffb020','#5eeaba','#e8f7ff'];
+  const container = document.getElementById('victory');
+  for(let i=0;i<60;i++){
+    const c = document.createElement('div');
+    c.className = 'confetti';
+    c.style.left = Math.random()*100 + '%';
+    c.style.background = colors[Math.floor(Math.random()*colors.length)];
+    c.style.animationDuration = (2+Math.random()*2)+'s';
+    c.style.animationDelay = (Math.random()*0.6)+'s';
+    container.appendChild(c);
+    setTimeout(()=>c.remove(), 4500);
+  }
+}
+
+// ================= FIRST PERSON CONTROLS =================
+let yaw = Math.PI/2, pitch = 0;
+const move = { f:false,b:false,l:false,r:false };
+let pointerLocked = false;
+const blocker = document.getElementById('blocker');
+const briefing = document.getElementById('briefing');
+document.getElementById('briefingStart').addEventListener('click', (e) => {
+  e.stopPropagation();
+  briefing.style.display = 'none';
+  blocker.classList.add('show');
+});
+blocker.addEventListener('click', () => { renderer.domElement.requestPointerLock(); startMusic(); showGemIntroOnce(); });
+
+// ================= CLASSICAL-STYLE BACKGROUND MUSIC (synthesized, no external files) =================
+// Gentle piano-like Alberti-bass arpeggio over a soft string pad, cycling a
+// classical I - vi - IV - V progression in C major. Fully original, generated
+// in real time — no existing composition is reproduced.
+let audioCtx = null, musicMasterGain = null, musicStarted = false, musicMuted = false;
+let musicPadGain = null, musicTimer = null;
+
+// ================= DOOR-OPEN SFX + DRAMATIC MUSIC STING (synthesized, no external files) =================
+function ensureAudioCtx(){
+  if(!audioCtx){
+    try{ audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){ return null; }
+  }
+  return audioCtx;
+}
+
+// רעש פתיחת דלת: ביפ אלקטרוני "גישה אושרה" -> שחרור בריח מתכתי כבד -> נשיפת לחץ אוויר -> החלקת דלת אבטחה
+function playDoorOpenSound(){
+  const ctx = ensureAudioCtx();
+  if(!ctx || musicMuted) return;
+  const t0 = ctx.currentTime;
+
+  // ביפ אלקטרוני עולה — "גישה אושרה" (בהתאמה לאווירת חדר השרתים)
+  const beepFreqs = [660, 880, 1175];
+  beepFreqs.forEach((f,i) => {
+    const t = t0 + i*0.09;
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = f;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.14, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + 0.11);
+    osc.connect(g); g.connect(ctx.destination);
+    osc.start(t); osc.stop(t + 0.12);
+  });
+
+  // שחרור בריח מתכתי כבד — קליק נמוך ועמוק יותר מהגרסה הקודמת
+  const bolt = ctx.createOscillator();
+  bolt.type = 'square';
+  bolt.frequency.setValueAtTime(160, t0 + 0.32);
+  bolt.frequency.exponentialRampToValueAtTime(55, t0 + 0.42);
+  const boltGain = ctx.createGain();
+  boltGain.gain.setValueAtTime(0.22, t0 + 0.32);
+  boltGain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.46);
+  bolt.connect(boltGain); boltGain.connect(ctx.destination);
+  bolt.start(t0 + 0.32); bolt.stop(t0 + 0.48);
+
+  // נשיפת לחץ אוויר (hiss פנאומטי) — כמו שער אבטחה כבד שנפתח
+  const bufferSize = Math.floor(ctx.sampleRate * 0.6);
+  const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for(let i=0;i<bufferSize;i++){ data[i] = (Math.random()*2-1) * Math.pow(1-i/bufferSize, 0.9); }
+  const hiss = ctx.createBufferSource();
+  hiss.buffer = buffer;
+  const hp = ctx.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = 1800;
+  const hissGain = ctx.createGain();
+  hissGain.gain.setValueAtTime(0, t0 + 0.42);
+  hissGain.gain.linearRampToValueAtTime(0.1, t0 + 0.5);
+  hissGain.gain.linearRampToValueAtTime(0.0001, t0 + 0.95);
+  hiss.connect(hp); hp.connect(hissGain); hissGain.connect(ctx.destination);
+  hiss.start(t0 + 0.42);
+
+  // רעם עמוק ומתגלגל — הדלת הכבדה מחליקה בפסי המסילה
+  const rumble = ctx.createOscillator();
+  rumble.type = 'sawtooth';
+  rumble.frequency.setValueAtTime(70, t0 + 0.45);
+  rumble.frequency.linearRampToValueAtTime(38, t0 + 1.1);
+  const rumbleFilt = ctx.createBiquadFilter();
+  rumbleFilt.type = 'lowpass';
+  rumbleFilt.frequency.value = 220;
+  const rumbleGain = ctx.createGain();
+  rumbleGain.gain.setValueAtTime(0, t0 + 0.45);
+  rumbleGain.gain.linearRampToValueAtTime(0.16, t0 + 0.6);
+  rumbleGain.gain.exponentialRampToValueAtTime(0.001, t0 + 1.15);
+  rumble.connect(rumbleFilt); rumbleFilt.connect(rumbleGain); rumbleGain.connect(ctx.destination);
+  rumble.start(t0 + 0.45); rumble.stop(t0 + 1.2);
+}
+
+// שיא דרמטי רגעי במוזיקת הרקע: עלייה בעוצמה + אקורד מתח נמוך שדועך חזרה לשקט
+function triggerDramaticSwell(){
+  const ctx = ensureAudioCtx();
+  if(!ctx || !musicMasterGain) return;
+  const t0 = ctx.currentTime;
+
+  musicMasterGain.gain.cancelScheduledValues(t0);
+  musicMasterGain.gain.setValueAtTime(musicMasterGain.gain.value, t0);
+  musicMasterGain.gain.linearRampToValueAtTime(musicMuted ? 0 : 0.30, t0 + 0.15);
+  musicMasterGain.gain.linearRampToValueAtTime(musicMuted ? 0 : 0.15, t0 + 2.6);
+
+  const stingFreqs = [98.00, 123.47, 146.83]; // G2, B2, D3 — אקורד מתח נמוך ודרמטי
+  stingFreqs.forEach((f,i) => {
+    const osc = ctx.createOscillator();
+    osc.type = i===0 ? 'sawtooth' : 'triangle';
+    osc.frequency.value = f;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(musicMuted ? 0 : 0.12, t0 + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + 2.2);
+    osc.connect(g); g.connect(ctx.destination);
+    osc.start(t0); osc.stop(t0 + 2.3);
+  });
+}
+
+function startMusic(){
+  if(musicStarted) return;
+  musicStarted = true;
+  try{
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    musicMasterGain = audioCtx.createGain();
+    musicMasterGain.gain.value = 0.15;
+    musicMasterGain.connect(audioCtx.destination);
+
+    // pad עמוק וקודר יותר, עם דיטיון קל בין שני אוסילטורים לכל תו כדי ליצור מתח
+    musicPadGain = audioCtx.createGain();
+    musicPadGain.gain.value = 0;
+    musicPadGain.connect(musicMasterGain);
+    const padOscillators = [];
+
+    function setPadChord(freqs){
+      // fade out any previous pad oscillators, then start new ones for this chord
+      padOscillators.forEach(o => { try{ o.stop(audioCtx.currentTime + 0.5); }catch(e){} });
+      padOscillators.length = 0;
+      freqs.forEach(f => {
+        [1, 1.006].forEach(detune => { // שכבה כפולה מעט מנוגנת (detune) ליצירת מתח מיתרים
+          const osc = audioCtx.createOscillator();
+          osc.type = 'sawtooth';
+          osc.frequency.value = (f/2) * detune; // אוקטבה נמוכה יותר, רישום עמוק ואפל
+          const oscFilter = audioCtx.createBiquadFilter();
+          oscFilter.type = 'lowpass';
+          oscFilter.frequency.value = 900;
+          osc.connect(oscFilter);
+          oscFilter.connect(musicPadGain);
+          osc.start();
+          padOscillators.push(osc);
+        });
+      });
+      const t = audioCtx.currentTime;
+      musicPadGain.gain.cancelScheduledValues(t);
+      musicPadGain.gain.setValueAtTime(musicPadGain.gain.value, t);
+      musicPadGain.gain.linearRampToValueAtTime(musicMuted ? 0 : 0.05, t + 0.7);
+    }
+
+    // אנדלוסית דרמטית — i-VII-VI-V במינור לה (A minor), אופיינית למוזיקת מתח וקולנוע דרמטי
+    const E3=164.81, GS3=207.65, A3=220.00, B3=246.94, C4=261.63, D4=293.66, E4=329.63, F4=349.23, G4=392.00, A4=440.00;
+    const progression = [
+      { pad:[A3,C4,E4], arp:[A3,E4,C4,E4] },   // i    (A minor)
+      { pad:[G4/2,B3,D4], arp:[G4/2,D4,B3,D4] },// VII  (G major)
+      { pad:[F4,A3,C4], arp:[F4,C4,A3,C4] },   // VI   (F major)
+      { pad:[E3,GS3,B3], arp:[E3,B3,GS3,B3] }, // V    (E major — קדנצה עם תחושת השהיה)
+    ];
+    let chordIdx = 0, noteIdx = 0;
+    const noteLen = 0.34; // קצב מהיר ודחוק יותר — תחושת דחיפות
+
+    // פעימת בס עמוקה בתחילת כל אקורד — "לב פועם" דרמטי ברקע
+    function playBassPulse(freq){
+      const osc = audioCtx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = freq/4;
+      const gain = audioCtx.createGain();
+      gain.gain.value = 0;
+      osc.connect(gain);
+      gain.connect(musicMasterGain);
+      const t = audioCtx.currentTime;
+      gain.gain.linearRampToValueAtTime(musicMuted ? 0 : 0.11, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0006, t + noteLen*3.4);
+      osc.start(t);
+      osc.stop(t + noteLen*3.5);
+    }
+
+    function playNote(freq){
+      const osc = audioCtx.createOscillator();
+      osc.type = 'sawtooth'; // טימבר חד וקודר יותר מהמיתרים המרוככים המקוריים
+      osc.frequency.value = freq;
+      const filt = audioCtx.createBiquadFilter();
+      filt.type = 'lowpass';
+      filt.frequency.value = 2200;
+      const gain = audioCtx.createGain();
+      gain.gain.value = 0;
+      osc.connect(filt);
+      filt.connect(gain);
+      gain.connect(musicMasterGain);
+      const t = audioCtx.currentTime;
+      gain.gain.linearRampToValueAtTime(musicMuted ? 0 : 0.1, t + 0.01); // אטק חד יותר
+      gain.gain.exponentialRampToValueAtTime(0.0007, t + noteLen*1.3);
+      osc.start(t);
+      osc.stop(t + noteLen*1.4);
+    }
+
+    function scheduleNext(){
+      const chord = progression[chordIdx];
+      if(noteIdx === 0){ setPadChord(chord.pad); playBassPulse(chord.arp[0]); }
+      playNote(chord.arp[noteIdx]);
+      noteIdx++;
+      if(noteIdx >= chord.arp.length){
+        noteIdx = 0;
+        chordIdx = (chordIdx + 1) % progression.length;
+      }
+      musicTimer = setTimeout(scheduleNext, noteLen * 1000);
+    }
+    scheduleNext();
+  } catch(e){ /* Web Audio not available — fail silently, gameplay unaffected */ }
+}
+function setMusicMuted(muted){
+  musicMuted = muted;
+  if(musicMasterGain && audioCtx){
+    musicMasterGain.gain.linearRampToValueAtTime(muted ? 0 : 0.15, audioCtx.currentTime + 0.4);
+  }
+  if(musicPadGain && audioCtx){
+    musicPadGain.gain.linearRampToValueAtTime(muted ? 0 : 0.05, audioCtx.currentTime + 0.4);
+  }
+}
+const musicToggleEl = document.getElementById('musicToggle');
+musicToggleEl.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if(!musicStarted) startMusic();
+  musicMuted = !musicMuted;
+  setMusicMuted(musicMuted);
+  musicToggleEl.textContent = musicMuted ? '🔇 מוזיקה כבויה' : '🔊 מוזיקה';
+});
+document.addEventListener('pointerlockchange', () => {
+  pointerLocked = document.pointerLockElement === renderer.domElement;
+  blocker.style.display = pointerLocked ? 'none' : (modal.classList.contains('show') ? 'none' : 'flex');
+});
+document.addEventListener('mousemove', (e) => {
+  if(!pointerLocked) return;
+  yaw -= e.movementX * 0.0022;
+  pitch -= e.movementY * 0.0022;
+  pitch = Math.max(-1.3, Math.min(1.3, pitch));
+});
+document.addEventListener('keydown', (e) => {
+  switch(e.code){
+    case 'KeyW': move.f = true; break;
+    case 'KeyS': move.b = true; break;
+    case 'KeyA': move.l = true; break;
+    case 'KeyD': move.r = true; break;
+    case 'KeyE': if(pointerLocked && currentTarget) handleInteract(currentTarget); break;
+    case 'KeyG': window.toggleGemBubble(); break;
+  }
+});
+document.addEventListener('keyup', (e) => {
+  switch(e.code){
+    case 'KeyW': move.f = false; break;
+    case 'KeyS': move.b = false; break;
+    case 'KeyA': move.l = false; break;
+    case 'KeyD': move.r = false; break;
+  }
+});
+renderer.domElement.addEventListener('click', () => {
+  if(pointerLocked && currentTarget) handleInteract(currentTarget);
+});
+
+// ================= RAYCAST =================
+const raycaster = new THREE.Raycaster();
+raycaster.far = 12;
+let currentTarget = null;
+const promptEl = document.getElementById('prompt');
+const crosshairEl = document.getElementById('crosshair');
+function updateRaycast(){
+  raycaster.set(camera.position, camera.getWorldDirection(new THREE.Vector3()));
+  raycaster.camera = camera; // required for THREE.Sprite hit-testing (the hidden key icons)
+  const hits = raycaster.intersectObjects(interactables, false);
+  if(hits.length){
+    currentTarget = hits[0].object;
+    promptEl.innerHTML = '<span class="ekey">E</span>' + currentTarget.userData.promptText;
+    promptEl.style.opacity = 1;
+    crosshairEl.classList.add('active');
+  } else {
+    currentTarget = null;
+    promptEl.style.opacity = 0;
+    crosshairEl.classList.remove('active');
+  }
+}
+
+// ================= ROBUST AABB COLLISION =================
+const PLAYER_R = 0.3;
+const WALL_HALF_THICK = 0.15; // divider segment box half-thickness (0.3 wide)
+const SLAB_HALF_THICK = 0.11; // door slab half-thickness (0.22 wide)
+
+function getCollisionBoxes(){
+  const boxes = [];
+  [door1, door2, door3, door4].forEach(door => {
+    const dx = door.xPos;
+    // permanent wall segments (always solid)
+    boxes.push({ x0:dx-WALL_HALF_THICK, x1:dx+WALL_HALF_THICK, z0:Z0, z1:-DOOR_HALF });
+    boxes.push({ x0:dx-WALL_HALF_THICK, x1:dx+WALL_HALF_THICK, z0:DOOR_HALF, z1:Z1 });
+    // door slab, solid only while locked
+    if(!door.open){
+      boxes.push({ x0:dx-SLAB_HALF_THICK, x1:dx+SLAB_HALF_THICK, z0:-DOOR_HALF+0.05, z1:DOOR_HALF-0.05 });
+    }
+  });
+  return boxes;
+}
+
+function resolveCollisions(px, pz){
+  const boxes = getCollisionBoxes();
+  for(let iter=0; iter<3; iter++){
+    for(const b of boxes){
+      const cx = Math.max(b.x0, Math.min(px, b.x1));
+      const cz = Math.max(b.z0, Math.min(pz, b.z1));
+      const dx = px - cx;
+      const dz = pz - cz;
+      const distSq = dx*dx + dz*dz;
+      if(distSq < PLAYER_R*PLAYER_R){
+        const dist = Math.sqrt(distSq) || 0.0001;
+        const push = (PLAYER_R - dist) + 0.001;
+        px += (dx/dist) * push;
+        pz += (dz/dist) * push;
+      }
+    }
+  }
+  return { x:px, z:pz };
+}
+
+// ================= MOVEMENT =================
+const BOUND_Z = (Z1-Z0)/2 - 0.5;
+const BOUND_X_MIN = X0 + 0.5;
+const BOUND_X_MAX = X1 - 0.5;
+
+function updateMovementReal(dt){
+  if(!pointerLocked) return;
+  const speed = 3.2 * dt;
+  const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+  const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+  const vel = new THREE.Vector3();
+  if(move.f) vel.add(forward);
+  if(move.b) vel.sub(forward);
+  if(move.r) vel.add(right);
+  if(move.l) vel.sub(right);
+  if(vel.lengthSq()>0){
+    vel.normalize().multiplyScalar(speed);
+    let newX = camera.position.x + vel.x;
+    let newZ = camera.position.z + vel.z;
+
+    newZ = Math.max(-BOUND_Z, Math.min(BOUND_Z, newZ));
+    newX = Math.max(BOUND_X_MIN, Math.min(BOUND_X_MAX, newX));
+
+    const resolved = resolveCollisions(newX, newZ);
+    camera.position.x = resolved.x;
+    camera.position.z = resolved.z;
+  }
+  camera.rotation.set(pitch, yaw, 0, 'YXZ');
+}
+
+// ================= ANIMATE =================
+let last = performance.now();
+let codeScrollAccum = 0, codeScrollFrame = 0;
+function animate(){
+  requestAnimationFrame(animate);
+  const now = performance.now();
+  const dt = Math.min(0.05, (now-last)/1000);
+  last = now;
+  updateMovementReal(dt);
+  updateRaycast();
+  particles.forEach(p=>{
+    p.position.x += p.userData.speed*dt;
+    if(p.position.x > X1-0.5){ p.position.x = X0+0.5; }
+  });
+  blinkLEDs.forEach(led => {
+    led.userData.blinkPhase += dt * led.userData.blinkSpeed;
+    const on = Math.sin(led.userData.blinkPhase) > 0.2;
+    led.material.emissiveIntensity = on ? 1.2 : 0.15;
+  });
+  // המפתחות יושבים יציב על השולחן ואינם מרחפים או מתנדנדים למעלה-למטה
+  idleFolks.forEach(p => {
+    p.userData.phase += dt * 1.1;
+    p.userData.turnPhase += dt * 0.35;
+    const patrol = p.userData.patrol;
+    if(patrol){
+      if(patrol.pause > 0){
+        patrol.pause -= dt;
+        p.position.y = p.userData.baseY + Math.sin(p.userData.phase) * 0.015;
+        if(p.userData.headGrp) p.userData.headGrp.rotation.y = Math.sin(p.userData.turnPhase) * 0.35;
+      } else {
+        const target = patrol.points[patrol.idx];
+        const dx = target.x - p.position.x, dz = target.z - p.position.z;
+        const dist = Math.hypot(dx,dz);
+        if(dist < 0.08){
+          patrol.idx = (patrol.idx + 1) % patrol.points.length;
+          patrol.pause = 1.2 + Math.random()*1.6; // linger at the station a moment before moving on
+        } else {
+          const step = Math.min(dist, patrol.speed*dt);
+          p.position.x += (dx/dist) * step;
+          p.position.z += (dz/dist) * step;
+          const desiredYaw = Math.atan2(dx, dz);
+          let diff = desiredYaw - patrol.facing;
+          diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+          patrol.facing += diff * Math.min(1, dt*6);
+          p.rotation.y = patrol.facing;
+          // simple walk-cycle: swing legs + bob a touch faster than idle
+          const walkPhase = p.userData.phase * 5.5;
+          if(p.userData.legMeshes){
+            p.userData.legMeshes[0].rotation.x = Math.sin(walkPhase) * 0.5;
+            p.userData.legMeshes[1].rotation.x = Math.sin(walkPhase + Math.PI) * 0.5;
+          }
+          p.position.y = p.userData.baseY + Math.abs(Math.sin(walkPhase)) * 0.03;
+          if(p.userData.headGrp) p.userData.headGrp.rotation.y = Math.sin(p.userData.turnPhase) * 0.15;
+        }
+      }
+    } else {
+      p.position.y = p.userData.baseY + Math.sin(p.userData.phase) * 0.015;
+      if(p.userData.headGrp) p.userData.headGrp.rotation.y = Math.sin(p.userData.turnPhase) * 0.35;
+    }
+  });
+  codeScrollAccum += dt;
+  if(codeScrollAccum > 0.2){
+    codeScrollAccum = 0; codeScrollFrame++;
+    codeScreens.forEach(cs => cs.draw(codeScrollFrame));
+  }
+  renderer.render(scene, camera);
+}
+animate();
+
+})();
+</script>
+</body>
+</html>
