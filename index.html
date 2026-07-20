@@ -18,14 +18,14 @@
     50% { filter:drop-shadow(0 0 26px rgba(255,235,170,1)) brightness(1.4); }
   }
   #crosshair {
-    position:fixed; top:50%; left:50%; transform:translate(-50%,-50%) rotate(-20deg);
+    position:fixed; top:50%; left:50%; transform:translate(-50%,-50%) rotate(-45deg);
     width:auto; height:auto; pointer-events:none; z-index:20;
     font-size:34px; line-height:1;
     animation:wandTwinkle 1.4s ease-in-out infinite;
     transition:font-size .12s, transform .12s; user-select:none;
   }
   #crosshair.active {
-    font-size:44px; transform:translate(-50%,-50%) rotate(-20deg) scale(1.15);
+    font-size:44px; transform:translate(-50%,-50%) rotate(-45deg) scale(1.15);
     animation:wandTwinkleActive 0.9s ease-in-out infinite;
   }
   #prompt {
@@ -1697,9 +1697,11 @@ function openRoom1Panel(){
     <div class="closeBtn" onclick="closePanel()">סגירה</div>
   `);
   setupOptions('r1-opts', 'r1-feedback', 'נכון! חיבור/החלפת כבל הרשת הפגום בין השרת למתג — קוד חדר 1: 2. הדלת נפתחת...', 'לא מדויק. אין שום נורית Link משני צדי החיבור — זה מצביע על תקלה בקטע הפיזי עצמו, לא בהגדרה תוכנתית כלשהי.', () => {
-    room1Solved = true;
+    if(!room1Solved){
+      room1Solved = true;
+      addCodeDigit(2);
+    }
     currentUnlockedRoom = 2;
-    addCodeDigit(2);
     updateHUD();
     openDoor(door1);
     gemCelebrate(1);
@@ -1726,9 +1728,11 @@ function openRoom2Panel(){
     <div class="closeBtn" onclick="closePanel()">סגירה</div>
   `);
   setupOptions('r2-opts', 'r2-feedback', "נכון! STP חוסם לוגית את הפורט היוצר את הלולאה — קוד חדר 2: 5. הדלת נפתחת...", "לא מדויק. התופעה היא הצפה של חבילות זהות שחוזרות שוב ושוב — זה סימן להיווצרות לולאה ברשת, לא לתקלת כתובות או כבלים.", () => {
-    room2Solved = true;
+    if(!room2Solved){
+      room2Solved = true;
+      addCodeDigit(5);
+    }
     currentUnlockedRoom = 3;
-    addCodeDigit(5);
     updateHUD();
     openDoor(door2);
     gemCelebrate(2);
@@ -1755,9 +1759,11 @@ function openRoom3Panel(){
     <div class="closeBtn" onclick="closePanel()">סגירה</div>
   `);
   setupOptions('r3-opts', 'r3-feedback', 'נכון! Gateway לא תקין או אינו מגיב — קוד חדר 3: 8. הדלת נפתחת...', 'לא מדויק. התקשורת בתוך המשרד תקינה במלואה — נסו לחשוב מה קורה רק כשמידע צריך לעזוב את הרשת המקומית.', () => {
-    room3Solved = true;
+    if(!room3Solved){
+      room3Solved = true;
+      addCodeDigit(8);
+    }
     currentUnlockedRoom = 4;
-    addCodeDigit(8);
     updateHUD();
     openDoor(door3);
     gemCelebrate(3);
@@ -1784,9 +1790,11 @@ function openRoom4Panel(){
     <div class="closeBtn" onclick="closePanel()">סגירה</div>
   `);
   setupOptions('r4-opts', 'r4-feedback', 'נכון! חסימת יציאת שירות בחומת האש — קוד חדר 4: 9. הדלת נפתחת...', 'לא מדויק. ה-ping מצליח וגם שירותים אחרים על אותו שרת עובדים — נסו לחשוב מה יכול להבדיל בין שירות אחד לשני על אותו שרת בדיוק.', () => {
-    room4Solved = true;
+    if(!room4Solved){
+      room4Solved = true;
+      addCodeDigit(9);
+    }
     currentUnlockedRoom = 5;
-    addCodeDigit(9);
     updateHUD();
     openDoor(door4);
     gemCelebrate(4);
@@ -1813,11 +1821,18 @@ function openRoom5Panel(){
     <div class="closeBtn" onclick="closePanel()">סגירה</div>
   `);
   setupOptions('r5-opts', 'r5-feedback', 'נכון! שרת ה-DNS לא פותר את השם כראוי — כל חמש התקלות נפתרו! גשו לדלת היציאה בקצה החדר והזינו את הקוד שגיליתם כדי לסיים את המשימה.', "לא מדויק. הגישה לפי IP מצליחה במלואה — נסו לחשוב מה קורה בשלב שקודם לפנייה עצמה לשרת.", () => {
-    room5Solved = true;
-    addCodeDigit(0);
+    if(!room5Solved){
+      room5Solved = true;
+      addCodeDigit(0);
+    }
     updateHUD();
     gemCelebrate(5);
-    setTimeout(closePanel, 1400);
+    setTimeout(() => {
+      closePanel();
+      // התלמידים לא תמיד מבינים שצריך ללכת פיזית לדלת וללחוץ E כדי להזין
+      // את הקוד — לכן פותחים אוטומטית את חלונית הקוד הסופי מיד אחרי הפתרון
+      setTimeout(openExitCodePanel, 700);
+    }, 1400);
   });
 }
 
