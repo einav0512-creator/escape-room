@@ -18,14 +18,14 @@
     50% { filter:drop-shadow(0 0 26px rgba(255,235,170,1)) brightness(1.4); }
   }
   #crosshair {
-    position:fixed; top:50%; left:50%; transform:translate(-50%,-50%) rotate(-45deg);
+    position:fixed; top:50%; left:50%; transform:translate(-50%,-50%) rotate(-30deg);
     width:auto; height:auto; pointer-events:none; z-index:20;
     font-size:34px; line-height:1;
     animation:wandTwinkle 1.4s ease-in-out infinite;
     transition:font-size .12s, transform .12s; user-select:none;
   }
   #crosshair.active {
-    font-size:44px; transform:translate(-50%,-50%) rotate(-45deg) scale(1.15);
+    font-size:44px; transform:translate(-50%,-50%) rotate(-30deg) scale(1.15);
     animation:wandTwinkleActive 0.9s ease-in-out infinite;
   }
   #prompt {
@@ -1528,6 +1528,22 @@ addGlowHalo(41.85, 1.8, 0, 0x2fd68a, 1.1);
 registerInteractable(exitDoor.doorSlab, 'exit', {}, 'דלת היציאה — נדרש קוד יציאה כדי לפתוח ולסיים את המשימה');
 
 // ================= STATE =================
+// גבולות ה-X של כל חדר (בהתאם למיקום הדלתות: door1=-6, door2=6, door3=18, door4=30)
+const ROOM_X_BOUNDS = [-6, 6, 18, 30];
+function getPlayerRoomIndex(){
+  // מחזיר את מספר החדר (1-5) שבו נמצא השחקן פיזית כרגע, לפי מיקומו על ציר ה-X
+  const x = camera.position.x;
+  let idx = 1;
+  for(let i=0; i<ROOM_X_BOUNDS.length; i++){
+    if(x >= ROOM_X_BOUNDS[i]) idx = i+2; else break;
+  }
+  return idx;
+}
+function getGemRelevantRoom(){
+  // GEM צריך לדבר רק על החדר שבו השחקן נמצא פיזית כרגע - גם אם כבר "פתר" חדר קודם
+  // ומתקדם בסטטיסטיקה, כל עוד הוא לא עבר פיזית דרך הדלת לחדר הבא
+  return Math.min(getPlayerRoomIndex(), currentUnlockedRoom);
+}
 let currentUnlockedRoom = 1;
 let room1Solved=false, room2Solved=false, room3Solved=false, room4Solved=false, room5Solved=false;
 const collectedCode = [];
@@ -1560,6 +1576,23 @@ const gemPraise = {
   4: 'כל הכבוד! 💎 הבחנת בדיוק בין כתובת IP לפורט ספציפי שנחסם בחומת האש — הבחנה שהיא לב-לבה של פתרון תקלות רשת. חדר 5, האחרון, מחכה.',
   5: 'וואו, סיימת את כל חמשת החדרים! 💎 הבנת בדיוק את תפקיד ה-DNS בתרגום שמות לכתובות — זו ידיעה שממש חשובה. עכשיו רק להרכיב את הקוד ולצאת מהמשימה!'
 };
+// סיכומי שכבת ה-OSI לכל חדר - מוצגים כשלוחצים G על חדר שכבר נפתר,
+// כדי לחזק את ההבנה התיאורטית של השכבה אחרי שהאתגר המעשי כבר נפתר.
+const gemSummaries = {
+  1: '📚 סיכום שכבה 1 (פיזית): השכבה הנמוכה ביותר במודל ה-OSI. תפקידה להעביר סיביות גולמיות (0/1) כאותות חשמליים, אופטיים או רדיו על גבי מדיום פיזי — כבל נחושת, סיב אופטי או אוויר. היא לא "מכירה" כתובות, שמות או תוכן, רק אות/אין-אות. דוגמאות: כבלי רשת, מחברי RJ45, כרטיסי רשת, נוריות Link. בלי חיבור פיזי תקין, אף שכבה מעליה לא יכולה לעבוד.',
+  2: '📚 סיכום שכבה 2 (קישור נתונים): אחראית על העברת מסגרות (Frames) בין מכשירים באותה רשת מקומית, לפי כתובות MAC ולא כתובות IP. המתגים (Switches) פועלים בשכבה הזו. כשיש כמה מסלולים מקבילים בין מתגים נוצרת לעיתים "לולאה" שמציפה את הרשת בחבילות חוזרות ללא סוף — ופרוטוקול STP נועד למנוע זאת על ידי חסימה לוגית של קישורים מיותרים.',
+  3: '📚 סיכום שכבה 3 (רשת): אחראית על ניתוב (Routing) של חבילות בין רשתות שונות, לפי כתובות IP. הנתב או ה-Gateway הם שמעבירים תעבורה מהרשת המקומית החוצה לרשתות אחרות כמו האינטרנט. כשתקשורת פנימית עובדת מצוין אבל שום דבר לא יוצא החוצה, החשד עובר ישר להגדרת ה-Gateway או הניתוב.',
+  4: '📚 סיכום שכבה 4 (תעבורה): אחראית על ניהול חיבורים בין תוכנות ספציפיות, באמצעות מספרי פורטים (למשל 80 עבור HTTP, 443 עבור HTTPS). על אותו שרת יכולים לרוץ כמה שירותים במקביל, וכל אחד "מאזין" על פורט משלו. כשאותו שרת מגיב לגמרי אבל שירות ספציפי נחסם, זו בעיה ברמת הפורט ולא ברמת הכתובת.',
+  5: '📚 סיכום שכבה 7 (יישום): השכבה הגבוהה ביותר במודל, שבה פועלים פרוטוקולים כמו HTTP ו-DNS. שירות ה-DNS מתרגם שמות דומיין קריאים לבני אדם (כמו example.com) לכתובות IP שהמחשב זקוק להן כדי ליצור חיבור בפועל. כשגישה לפי כתובת IP עובדת אבל גישה לפי שם לא, התקלה כמעט תמיד נמצאת ב-DNS.'
+};
+function isRoomSolved(n){
+  if(n===1) return room1Solved;
+  if(n===2) return room2Solved;
+  if(n===3) return room3Solved;
+  if(n===4) return room4Solved;
+  if(n===5) return room5Solved;
+  return false;
+}
 let gemPraiseTimer = null;
 function gemCelebrate(roomNum){
   const msg = gemPraise[roomNum];
@@ -1584,17 +1617,27 @@ window.toggleGemBubble = function(force){
   const btn = document.getElementById('gemBtn');
   const show = (typeof force === 'boolean') ? force : !b.classList.contains('show');
   if(show){
-    setGemText(room5Solved ? gemTips.done : (gemTips[currentUnlockedRoom] || gemTips.intro));
+    const relevantRoom = getGemRelevantRoom();
+    let text;
+    if(room5Solved){
+      text = gemTips.done;
+    } else if(isRoomSolved(relevantRoom)){
+      text = gemSummaries[relevantRoom] || gemTips.intro;
+    } else {
+      text = gemTips[relevantRoom] || gemTips.intro;
+    }
+    setGemText(text);
     b.classList.add('show');
     btn.classList.remove('hasTip');
-    gemLastRoomShown = currentUnlockedRoom;
+    gemLastRoomShown = relevantRoom;
   } else {
     b.classList.remove('show');
   }
 };
 function updateGemForProgress(){
   // כאשר נפתח חדר חדש, GEM "מבזיק" רמז זמינות חדש בכפתור בלי לפתוח את הבועה בכפייה
-  if(currentUnlockedRoom !== gemLastRoomShown){
+  const relevantRoom = getGemRelevantRoom();
+  if(relevantRoom !== gemLastRoomShown){
     const btn = document.getElementById('gemBtn');
     if(btn) btn.classList.add('hasTip');
   }
@@ -2300,6 +2343,7 @@ function animate(){
   const dt = Math.min(0.05, (now-last)/1000);
   last = now;
   updateMovementReal(dt);
+  updateGemForProgress();
   updateRaycast();
   particles.forEach(p=>{
     p.position.x += p.userData.speed*dt;
