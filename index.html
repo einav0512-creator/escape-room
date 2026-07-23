@@ -593,6 +593,7 @@ const door3 = buildDivider(18);
 const door4 = buildDivider(30);
 
 function openDoor(door){
+  if(door.open) return; // הדלת כבר פתוחה - לא משמיעים שוב את צליל הפתיחה ולא מפעילים שוב את האנימציה
   playDoorOpenSound();
   triggerDramaticSwell();
   door.open = true;
